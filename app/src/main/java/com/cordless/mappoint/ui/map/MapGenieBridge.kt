@@ -4,10 +4,11 @@ import org.json.JSONObject
 
 /**
  * Lightweight bridge injected into the live MapGenie WebView:
- * - Keeps 100% of MapGenie's genuine map, genuine game icons, and genuine filter sidebar untouched.
- * - Hides distracting ad/upsell banners only.
- * - Snapshots & restores MapGenie's localStorage (filters, hidden categories, Found items) via Android DataStore
- *   so every filter & found selection persists reliably across app relaunches.
+ * - Keeps 100% of MapGenie's genuine map, genuine game icons, and genuine filter sidebar intact.
+ * - Removes Login & Register buttons on the right panel while keeping the Features/Settings pull-out.
+ * - Removes ads AND collapses the reserved empty ad block inside the filter sidebar.
+ * - Removes MapGenie branding tags, upgrade prompts, and social links.
+ * - Snapshots & restores MapGenie's localStorage (filters, hidden categories, Found items) via Android DataStore.
  * - Provides smooth gamepad panning, zooming, center-reticle click, and toggling MapGenie's real sidebar with X.
  */
 object MapGenieBridge {
@@ -41,14 +42,51 @@ object MapGenieBridge {
             if (window.__mapPointInitialized) return;
             window.__mapPointInitialized = true;
 
-            // 2. Hide promotional ad/upsell banners only — never alter MapGenie's map, icons, or filter sidebar
+            // 2. Clean CSS overrides: remove ads + reserved ad space, Login/Register, MapGenie tags & socials
             const style = document.createElement('style');
             style.id = 'mappoint-clean-chrome';
             style.textContent = `
-                .ad-container, .ad-wrapper, [class*="ad-banner"], [id*="ad-"],
-                .cookie-banner, .fc-consent-root {
+                /* Ads & reserved ad spacing blocks in sidebar and map */
+                .ad-container, .ad-wrapper, .sidebar-ad, .ad-slot, .ad-unit, .ad-box,
+                [class*="ad-banner"], [class*="ad-container"], [class*="ad-wrapper"],
+                [class*="sidebar-ad"], [class*="nitro-ad"], [class*="vm-placement"],
+                [id*="ad-"], [id*="nitro"], [id*="primis"], [id*="venatus"], [id*="google_ads"],
+                iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="primis"],
+                ins.adsbygoogle, .primis-container, .cookie-banner, .fc-consent-root {
+                    display: none !important;
+                    height: 0 !important;
+                    min-height: 0 !important;
+                    max-height: 0 !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    overflow: hidden !important;
+                }
+
+                /* Login & Register buttons (keep the rest of the right-side Settings/Features pull-out) */
+                a[href*="/login"], a[href*="/register"], a[href*="/signup"],
+                button[data-action="login"], button[data-action="register"],
+                .login-btn, .register-btn, .auth-buttons, .user-auth-buttons {
                     display: none !important;
                 }
+
+                /* MapGenie branding tags, promo banners, app links & socials */
+                a[href*="discord.gg"], a[href*="discord.com"],
+                a[href*="twitter.com"], a[href*="x.com"],
+                a[href*="youtube.com"], a[href*="reddit.com"],
+                a[href*="patreon.com"], a[href*="instagram.com"],
+                a[href*="facebook.com"], a[href*="tiktok.com"],
+                a[href*="mapgenie.io/pro"], a[href*="/pro"],
+                a[href*="apps.apple.com"], a[href*="play.google.com"],
+                img[src*="mapgenie"], svg[class*="mapgenie"],
+                .social-links, .socials, .social-icons, .social-bar,
+                .pro-banner, .upgrade-banner, .mapgenie-brand, .mapgenie-logo,
+                .sidebar-footer, .attribution-mapgenie {
+                    display: none !important;
+                    height: 0 !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                }
+
                 body, html {
                     background-color: #0A0B0E !important;
                     overscroll-behavior: none !important;
@@ -56,7 +94,91 @@ object MapGenieBridge {
             `;
             document.head.appendChild(style);
 
-            // 3. Persist MapGenie localStorage snapshot to Android DataStore whenever the user filters or marks items Found
+            // 3. DOM cleanup pass for dynamically rendered Login/Register buttons, empty ad boxes, MapGenie tags & socials
+            function cleanMapGenieChrome() {
+                try {
+                    const hideEl = (el) => {
+                        if (!el || el.dataset.__mpHidden) return;
+                        el.dataset.__mpHidden = '1';
+                        el.style.setProperty('display', 'none', 'important');
+                        el.style.setProperty('height', '0px', 'important');
+                        el.style.setProperty('min-height', '0px', 'important');
+                        el.style.setProperty('margin', '0px', 'important');
+                        el.style.setProperty('padding', '0px', 'important');
+                    };
+
+                    // Hide exact Login / Register / Upgrade / MapGenie / Social links & buttons
+                    const interactive = document.querySelectorAll('a, button');
+                    interactive.forEach(el => {
+                        const text = (el.textContent || '').trim().toLowerCase();
+                        const href = (el.getAttribute('href') || '').toLowerCase();
+                        const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+
+                        if (
+                            text === 'login' || text === 'log in' || text === 'sign in' ||
+                            text === 'register' || text === 'sign up' ||
+                            text === 'upgrade to pro' || text === 'go pro' || text === 'remove ads' ||
+                            text === 'mapgenie' || text === 'mapgenie.io' ||
+                            href.includes('/login') || href.includes('/register') ||
+                            href.includes('discord') || href.includes('twitter') || href.includes('x.com') ||
+                            href.includes('youtube') || href.includes('reddit') || href.includes('patreon') ||
+                            href.includes('instagram') || href.includes('facebook') || href.includes('tiktok') ||
+                            aria.includes('discord') || aria.includes('twitter') || aria.includes('youtube')
+                        ) {
+                            hideEl(el);
+                        }
+                    });
+
+                    // Collapse reserved empty ad blocks inside the sidebar so filter categories sit cleanly without dead space
+                    const adCandidates = document.querySelectorAll(
+                        '[class*="ad"], [id*="ad"], [class*="nitro"], [class*="primis"], [class*="venatus"], [class*="sponsor"]'
+                    );
+                    adCandidates.forEach(el => {
+                        const cls = (el.className || '').toString().toLowerCase();
+                        const id = (el.id || '').toLowerCase();
+                        const isRealAd =
+                            /(^|[-_ ])(ad|ads|advert|adslot|adbox|adunit|nitro|primis|venatus|sponsor)($|[-_ ])/.test(cls) ||
+                            /(^|[-_ ])(ad|ads|advert|adslot|adbox|adunit|nitro|primis|venatus|sponsor)($|[-_ ])/.test(id);
+                        if (isRealAd && !el.querySelector('.category-item, input[type="search"], canvas')) {
+                            hideEl(el);
+                            // Also collapse parent wrapper if it only held this ad
+                            const parent = el.parentElement;
+                            if (parent && parent.children.length === 1 && !parent.querySelector('.category-item, canvas')) {
+                                hideEl(parent);
+                            }
+                        }
+                    });
+
+                    // Hide MapGenie wordmark/tags & small branding footers
+                    document.querySelectorAll('img, span, div, p, footer').forEach(el => {
+                        if (el.children.length > 2) return;
+                        const txt = (el.textContent || '').trim().toLowerCase();
+                        if (
+                            txt === 'mapgenie' ||
+                            txt === 'mapgenie.io' ||
+                            txt.startsWith('© mapgenie') ||
+                            txt.startsWith('powered by mapgenie') ||
+                            txt === 'advertisement'
+                        ) {
+                            hideEl(el);
+                        }
+                    });
+                } catch (e) {}
+            }
+
+            cleanMapGenieChrome();
+            setTimeout(cleanMapGenieChrome, 600);
+            setTimeout(cleanMapGenieChrome, 1800);
+            setTimeout(cleanMapGenieChrome, 3500);
+
+            let cleanTimer = null;
+            const observer = new MutationObserver(() => {
+                clearTimeout(cleanTimer);
+                cleanTimer = setTimeout(cleanMapGenieChrome, 150);
+            });
+            observer.observe(document.documentElement, { childList: true, subtree: true });
+
+            // 4. Persist MapGenie localStorage snapshot to Android DataStore whenever the user filters or marks items Found
             let syncTimer = null;
             function syncStorageToAndroid() {
                 clearTimeout(syncTimer);
@@ -80,7 +202,7 @@ object MapGenieBridge {
             window.addEventListener('hashchange', syncStorageToAndroid);
             window.addEventListener('beforeunload', syncStorageToAndroid);
 
-            // 4. Controller (Gamepad) helpers acting directly on MapGenie's real map & real sidebar
+            // 5. Controller (Gamepad) helpers acting directly on MapGenie's real map & real sidebar
             window.__mapPointToggleSidebar = function() {
                 try {
                     const selectors = [
