@@ -13,6 +13,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -82,6 +88,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -260,7 +267,6 @@ fun InteractiveMapScreen(
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
-                        databaseEnabled = true
                         loadWithOverviewMode = true
                         useWideViewPort = true
                         builtInZoomControls = true
@@ -603,11 +609,31 @@ fun InteractiveMapScreen(
             }
         }
 
+        // Dimmed backdrop scrim when Filter Drawer is open (tap outside to close)
+        AnimatedVisibility(
+            visible = showFilterDrawer,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(200))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x9905070B))
+                    .clickable { showFilterDrawer = false }
+            )
+        }
+
         // Native Controller-Friendly & Touch-Friendly Persistent Filter Drawer
         AnimatedVisibility(
             visible = showFilterDrawer,
-            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            enter = slideInHorizontally(
+                initialOffsetX = { it },
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + fadeIn(tween(220)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it },
+                animationSpec = tween(220, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(180)),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             MapFilterPanel(
@@ -954,13 +980,23 @@ private fun CategoryGroupHeaderRow(
     accentColor: Color,
     onToggleGroup: () -> Unit
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) MapPointColors.SurfaceInteractive else MapPointColors.Obsidian,
+        animationSpec = tween(200),
+        label = "groupBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) accentColor.copy(alpha = 0.45f) else MapPointColors.BorderSubtle,
+        animationSpec = tween(200),
+        label = "groupBorder"
+    )
     Surface(
         onClick = onToggleGroup,
         shape = RoundedCornerShape(10.dp),
-        color = if (isActive) MapPointColors.SurfaceInteractive else MapPointColors.Obsidian,
+        color = bgColor,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isActive) accentColor.copy(alpha = 0.45f) else MapPointColors.BorderSubtle
+            color = borderColor
         )
     ) {
         Row(
@@ -1007,13 +1043,31 @@ private fun CategoryToggleRow(
     onToggle: () -> Unit,
     onSoloOnly: () -> Unit
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) accentColor.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated.copy(alpha = 0.55f),
+        animationSpec = tween(180),
+        label = "itemBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) accentColor.copy(alpha = 0.80f) else MapPointColors.BorderSubtle,
+        animationSpec = tween(180),
+        label = "itemBorder"
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.78f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "checkScale"
+    )
     Surface(
         onClick = onToggle,
         shape = RoundedCornerShape(11.dp),
-        color = if (selected) accentColor.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated.copy(alpha = 0.55f),
+        color = bgColor,
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) accentColor.copy(alpha = 0.80f) else MapPointColors.BorderSubtle
+            color = borderColor
         )
     ) {
         Row(
@@ -1031,6 +1085,7 @@ private fun CategoryToggleRow(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
+                        .scale(checkScale)
                         .clip(RoundedCornerShape(6.dp))
                         .background(if (selected) accentColor else MapPointColors.SurfaceInteractive)
                         .border(

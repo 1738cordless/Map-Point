@@ -1,11 +1,26 @@
 package com.cordless.mappoint.ui.home
 
 import android.view.KeyEvent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,7 +47,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,17 +70,20 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -79,6 +97,7 @@ import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.updater.UpdateUiState
 import com.cordless.mappoint.ui.controller.ControllerHintPill
 import com.cordless.mappoint.ui.theme.MapPointColors
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeHubScreen(
@@ -120,8 +139,25 @@ fun HomeHubScreen(
         ?: orderedGames.firstOrNull()
         ?: games.first()
 
+    val ambientAccent by animateColorAsState(
+        targetValue = activeSpotlight.accentColor,
+        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+        label = "ambientAccent"
+    )
+
     val hasUpdateAvailable = updateState is UpdateUiState.UpdateAvailable ||
         updateState is UpdateUiState.ReadyToInstall
+
+    val pulseTransition = rememberInfiniteTransition(label = "updatePulse")
+    val updatePulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
 
     Box(
         modifier = Modifier
@@ -152,6 +188,20 @@ fun HomeHubScreen(
                 }
             }
     ) {
+        // Subtle ambient atmospheric glow tied to the active game's signature color
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to ambientAccent.copy(alpha = 0.14f),
+                        0.55f to ambientAccent.copy(alpha = 0.04f),
+                        1.0f to Color.Transparent
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -172,16 +222,16 @@ fun HomeHubScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(MapPointColors.SurfaceElevated)
-                            .border(1.dp, MapPointColors.AmberAccent.copy(alpha = 0.55f), RoundedCornerShape(9.dp)),
+                            .border(1.dp, ambientAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Explore,
                             contentDescription = null,
-                            tint = MapPointColors.AmberAccent,
+                            tint = ambientAccent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -190,7 +240,7 @@ fun HomeHubScreen(
                             text = "MAP POINT",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.6.sp,
+                            letterSpacing = 1.8.sp,
                             color = MapPointColors.InkPrimary
                         )
                         Text(
@@ -249,6 +299,7 @@ fun HomeHubScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(7.dp)
+                                        .alpha(updatePulseAlpha)
                                         .clip(CircleShape)
                                         .background(MapPointColors.AmberAccent)
                                 )
@@ -258,8 +309,12 @@ fun HomeHubScreen(
                 }
             }
 
-            // Collapsible Search Bar
-            AnimatedVisibility(visible = searchVisible) {
+            // Smooth Collapsible Search Bar
+            AnimatedVisibility(
+                visible = searchVisible,
+                enter = expandVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160))
+            ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -271,7 +326,7 @@ fun HomeHubScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MapPointColors.AmberAccent,
+                        focusedBorderColor = ambientAccent,
                         unfocusedBorderColor = MapPointColors.BorderSubtle,
                         focusedContainerColor = MapPointColors.SurfaceDark,
                         unfocusedContainerColor = MapPointColors.SurfaceDark
@@ -279,7 +334,7 @@ fun HomeHubScreen(
                 )
             }
 
-            // Main Content: Spotlight Hero + Curated Game Atlas Grid
+            // Main Content: Animated Spotlight Hero + Curated Game Atlas Grid
             LazyVerticalGrid(
                 columns = GridCells.Fixed(gridColumns),
                 modifier = Modifier.weight(1f),
@@ -292,7 +347,7 @@ fun HomeHubScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Hero Banner for currently spotlighted game
+                // Hero Banner with smooth crossfade & gentle Ken Burns motion
                 item(span = { GridItemSpan(gridColumns) }) {
                     SpotlightHeroBanner(
                         game = activeSpotlight,
@@ -327,10 +382,11 @@ fun HomeHubScreen(
                     }
                 }
 
-                // Game Art & Logo Cards
-                items(orderedGames, key = { it.id }) { game ->
+                // Staggered Animated Game Art & Logo Cards
+                itemsIndexed(orderedGames, key = { _, game -> game.id }) { index, game ->
                     GameAtlasCard(
                         game = game,
+                        index = index,
                         filterState = filterStates[game.id],
                         isFavorite = game.id in favoriteIds,
                         isSpotlighted = game.id == activeSpotlight.id,
@@ -353,8 +409,8 @@ fun HomeHubScreen(
         // Subtle Controller Navigation Footer Bar (when gamepad is active)
         AnimatedVisibility(
             visible = isControllerActive,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(180)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -370,8 +426,8 @@ fun HomeHubScreen(
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ControllerHintPill("A", "Open Map", activeSpotlight.accentColor)
-                    ControllerHintPill("X", "Filters", activeSpotlight.accentColor)
+                    ControllerHintPill("A", "Open Map", ambientAccent)
+                    ControllerHintPill("X", "Filters", ambientAccent)
                     ControllerHintPill("RB", "Pin")
                     ControllerHintPill("Y", "Updater")
                 }
@@ -389,171 +445,202 @@ private fun SpotlightHeroBanner(
     onOpenFilters: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val savedSummary = filterState?.summaryLabel()
+    val kenBurns = rememberInfiniteTransition(label = "heroKenBurns")
+    val artScale by kenBurns.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.055f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "heroArtScale"
+    )
+
+    val borderAccent by animateColorAsState(
+        targetValue = game.accentColor.copy(alpha = 0.55f),
+        animationSpec = tween(420),
+        label = "heroBorder"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(250.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, MapPointColors.BorderStrong, RoundedCornerShape(18.dp))
+            .height(256.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, borderAccent, RoundedCornerShape(20.dp))
             .clickable(onClick = onLaunchMap)
     ) {
-        // Full-bleed Key Art
-        Image(
-            painter = painterResource(id = game.keyArtRes),
-            contentDescription = game.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        AnimatedContent(
+            targetState = game,
+            transitionSpec = {
+                (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 1.04f, animationSpec = tween(450, easing = FastOutSlowInEasing)))
+                    .togetherWith(fadeOut(tween(260)))
+            },
+            label = "heroCrossfade"
+        ) { targetGame ->
+            val savedSummary = if (targetGame.id == game.id) filterState?.summaryLabel() else null
 
-        // Cinematic dark gradient scrim (bottom-left weighted for razor-sharp contrast)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color(0x28090B10),
-                        0.45f to Color(0x88090B10),
-                        1.0f to Color(0xF2090B10)
-                    )
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Full-bleed Key Art with subtle living motion
+                Image(
+                    painter = painterResource(id = targetGame.keyArtRes),
+                    contentDescription = targetGame.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(artScale)
                 )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to Color(0xCC090B10),
-                        0.55f to Color(0x40090B10),
-                        1.0f to Color.Transparent
-                    )
-                )
-        )
 
-        // Top badges (Saved filter status + Pin button)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (savedSummary != null) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MapPointColors.Obsidian.copy(alpha = 0.84f),
-                    border = BorderStroke(1.dp, game.accentColor.copy(alpha = 0.7f))
+                // Cinematic dark gradient scrims
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color(0x28090B10),
+                                0.42f to Color(0x88090B10),
+                                1.0f to Color(0xF5090B10)
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to Color(0xD6090B10),
+                                0.58f to Color(0x45090B10),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                )
+
+                // Top badges
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    if (savedSummary != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MapPointColors.Obsidian.copy(alpha = 0.84f),
+                            border = BorderStroke(1.dp, targetGame.accentColor.copy(alpha = 0.7f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(targetGame.accentColor)
+                                )
+                                Text(
+                                    text = "Saved · $savedSummary",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MapPointColors.InkPrimary
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MapPointColors.Obsidian.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "${targetGame.studio} · ${targetGame.releaseYear}",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MapPointColors.InkSecondary
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onToggleFavorite,
+                        shape = CircleShape,
+                        color = MapPointColors.Obsidian.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(game.accentColor)
-                        )
-                        Text(
-                            text = "Saved · $savedSummary",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MapPointColors.InkPrimary
-                        )
+                        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = "Pin game",
+                                tint = if (isFavorite) targetGame.accentColor else MapPointColors.InkSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MapPointColors.Obsidian.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
+
+                // Bottom Logo, Region & Primary Actions
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Image(
+                        painter = painterResource(id = targetGame.logoRes),
+                        contentDescription = "${targetGame.title} logo",
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .height(46.dp)
+                            .fillMaxWidth(0.66f)
+                    )
+
                     Text(
-                        text = "${game.studio} · ${game.releaseYear}",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MapPointColors.InkSecondary
+                        text = "${targetGame.regionName} — ${targetGame.subtitle}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MapPointColors.InkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
 
-            Surface(
-                onClick = onToggleFavorite,
-                shape = CircleShape,
-                color = MapPointColors.Obsidian.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
-            ) {
-                Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        contentDescription = "Pin game",
-                        tint = if (isFavorite) game.accentColor else MapPointColors.InkSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = onLaunchMap,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = targetGame.accentColor,
+                                contentColor = Color(0xFF140D06)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Open Interactive Map", fontWeight = FontWeight.Bold)
+                        }
 
-        // Bottom Logo, Region & Primary Actions
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Image(
-                painter = painterResource(id = game.logoRes),
-                contentDescription = "${game.title} logo",
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-                modifier = Modifier
-                    .height(44.dp)
-                    .fillMaxWidth(0.65f)
-            )
-
-            Text(
-                text = "${game.regionName} — ${game.subtitle}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MapPointColors.InkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onLaunchMap,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = game.accentColor,
-                        contentColor = Color(0xFF140D06)
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Open Interactive Map", fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = onOpenFilters,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MapPointColors.BorderStrong),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MapPointColors.Obsidian.copy(alpha = 0.72f),
-                        contentColor = MapPointColors.InkPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Filters")
+                        OutlinedButton(
+                            onClick = onOpenFilters,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MapPointColors.BorderStrong),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MapPointColors.Obsidian.copy(alpha = 0.72f),
+                                contentColor = MapPointColors.InkPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Filters")
+                        }
+                    }
                 }
             }
         }
@@ -563,6 +650,7 @@ private fun SpotlightHeroBanner(
 @Composable
 private fun GameAtlasCard(
     game: GameMapEntry,
+    index: Int,
     filterState: SavedGameFilterState?,
     isFavorite: Boolean,
     isSpotlighted: Boolean,
@@ -570,20 +658,49 @@ private fun GameAtlasCard(
     onClick: () -> Unit,
     onFilterClick: () -> Unit
 ) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(index * 55L)
+        entered = true
+    }
+
+    val entranceAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(360, easing = FastOutSlowInEasing),
+        label = "cardAlpha"
+    )
+    val entranceOffsetY by animateFloatAsState(
+        targetValue = if (entered) 0f else 28f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "cardOffsetY"
+    )
+
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.03f else 1f,
+        targetValue = if (isFocused) 1.035f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "cardScale"
     )
     val borderWidth by animateDpAsState(
         targetValue = if (isFocused) 2.5.dp else 1.dp,
+        animationSpec = tween(220),
         label = "cardBorder"
     )
-    val borderColor = when {
-        isFocused -> game.accentColor
-        isSpotlighted -> game.accentColor.copy(alpha = 0.50f)
-        else -> MapPointColors.BorderSubtle
-    }
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isFocused -> game.accentColor
+            isSpotlighted -> game.accentColor.copy(alpha = 0.55f)
+            else -> MapPointColors.BorderSubtle
+        },
+        animationSpec = tween(250),
+        label = "cardBorderColor"
+    )
 
     val savedSummary = filterState?.summaryLabel()
 
@@ -591,9 +708,14 @@ private fun GameAtlasCard(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9.2f)
-            .scale(scale)
-            .clip(RoundedCornerShape(15.dp))
-            .border(borderWidth, borderColor, RoundedCornerShape(15.dp))
+            .graphicsLayer {
+                alpha = entranceAlpha
+                translationY = entranceOffsetY
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(16.dp))
+            .border(borderWidth, borderColor, RoundedCornerShape(16.dp))
             .onFocusChanged { state ->
                 isFocused = state.isFocused
                 if (state.isFocused) onFocused()
@@ -615,14 +737,14 @@ private fun GameAtlasCard(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0x18090B10),
+                        0.0f to Color(if (isFocused) 0x0C090B10 else 0x20090B10),
                         0.45f to Color(0x66090B10),
-                        1.0f to Color(0xEE090B10)
+                        1.0f to Color(0xF0090B10)
                     )
                 )
         )
 
-        // Top-right saved filter badge / quick filter chip
+        // Top-right saved filter badge / pin indicator
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -697,7 +819,7 @@ private fun GameAtlasCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${game.categories.size} categories",
+                    text = "${game.categories.size} filters",
                     style = MaterialTheme.typography.labelSmall,
                     color = MapPointColors.InkMuted
                 )

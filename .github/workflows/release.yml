@@ -1,0 +1,70 @@
+name: Build & Publish Android Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract app version
+        id: version
+        run: |
+          VERSION=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected version: $VERSION"
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK exists
+        run: |
+          ls -lh "app/build/outputs/apk/debug/Map-Point.${{ steps.version.outputs.version }}.apk"
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/Map-Point.${VERSION}.apk"
+          if gh release view "${VERSION}" >/dev/null 2>&1; then
+            gh release upload "${VERSION}" "${APK_PATH}" --clobber
+          else
+            gh release create "${VERSION}" "${APK_PATH}" \
+              --title "Map Point ${VERSION}" \
+              --latest \
+              --notes "## Map Point ${VERSION}
+
+          ### Highlights
+          - Smooth console-grade UI animations: hero artwork crossfade with gentle Ken Burns motion, ambient game-accent glow, spring card focus physics, animated Hub-to-Map transitions, and animated filter drawer with dimmed backdrop.
+          - Persistent per-game filters with **Show All / Hide All**, clickable **Category Titles** to toggle whole groups, and individual item highlighting.
+          - Full controller + touch support and built-in GitHub Releases app updater.
+
+          ### Install
+          Download \`Map-Point.${VERSION}.apk\` below and install on Android 8.0+."
+          fi

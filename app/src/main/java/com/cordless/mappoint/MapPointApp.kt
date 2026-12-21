@@ -1,5 +1,11 @@
 package com.cordless.mappoint
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,7 +61,23 @@ fun MapPointApp(
 
     NavHost(
         navController = navController,
-        startDestination = "hub"
+        startDestination = "hub",
+        enterTransition = {
+            fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = FastOutSlowInEasing))
+        },
+        exitTransition = {
+            fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.02f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+        },
+        popEnterTransition = {
+            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.97f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+        },
+        popExitTransition = {
+            fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 0.95f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+        }
     ) {
         composable("hub") {
             HomeHubScreen(
