@@ -14,20 +14,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object MapPointColors {
-    val Obsidian = Color(0xFF090B10)
-    val SurfaceDark = Color(0xFF11151E)
-    val SurfaceElevated = Color(0xFF171D29)
-    val SurfaceInteractive = Color(0xFF1E2636)
-    val BorderSubtle = Color(0xFF252E40)
-    val BorderStrong = Color(0xFF36435C)
+    val Obsidian = Color(0xFF0A0B0E)
+    val SurfaceDark = Color(0xFF121419)
+    val SurfaceElevated = Color(0xFF1A1D24)
+    val SurfaceInteractive = Color(0xFF20242D)
+    val BorderSubtle = Color(0xFF232730)
+    val BorderStrong = Color(0xFF323846)
 
-    val InkPrimary = Color(0xFFF4F6FA)
-    val InkSecondary = Color(0xFF98A4BC)
-    val InkMuted = Color(0xFF64708A)
+    val InkPrimary = Color(0xFFEEF1F6)
+    val InkSecondary = Color(0xFF8D95A5)
+    val InkMuted = Color(0xFF565E6E)
 
-    val AmberAccent = Color(0xFFE8A838)
-    val AmberDim = Color(0x33E8A838)
-    val SuccessGreen = Color(0xFF34C77B)
+    val AmberAccent = Color(0xFFE2B44D)
+    val AmberDim = Color(0x28E2B44D)
+    val SuccessGreen = Color(0xFF38C172)
     val ErrorRed = Color(0xFFE05252)
 }
 

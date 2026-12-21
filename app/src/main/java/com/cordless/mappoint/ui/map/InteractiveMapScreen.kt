@@ -1083,58 +1083,39 @@ private fun CategoryGroupHeaderRow(
     accentColor: Color,
     onToggleGroup: () -> Unit
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (isActive) MapPointColors.SurfaceInteractive else MapPointColors.Obsidian,
-        animationSpec = tween(200),
-        label = "groupBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isActive) accentColor.copy(alpha = 0.45f) else MapPointColors.BorderSubtle,
-        animationSpec = tween(200),
-        label = "groupBorder"
-    )
-    Surface(
-        onClick = onToggleGroup,
-        shape = RoundedCornerShape(10.dp),
-        color = bgColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = borderColor
-        )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggleGroup)
+            .padding(horizontal = 4.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (isActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = if (isActive) "Hide category" else "Show category",
-                    tint = if (isActive) accentColor else MapPointColors.InkMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = title.uppercase(),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = if (isActive) MapPointColors.InkPrimary else MapPointColors.InkMuted
-                )
-            }
-
+            Icon(
+                imageVector = if (isActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                contentDescription = if (isActive) "Hide category" else "Show category",
+                tint = if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted,
+                modifier = Modifier.size(15.dp)
+            )
             Text(
-                text = "$visibleCount/$totalCount",
+                text = title.uppercase(),
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isActive) accentColor else MapPointColors.InkMuted
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted
             )
         }
+
+        Text(
+            text = "$visibleCount/$totalCount",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted
+        )
     }
 }
 
@@ -1147,90 +1128,51 @@ private fun CategoryToggleRow(
     onToggle: () -> Unit,
     onSoloOnly: () -> Unit
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.14f) else MapPointColors.SurfaceElevated.copy(alpha = 0.45f),
-        animationSpec = tween(180),
-        label = "itemBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.65f) else MapPointColors.BorderSubtle,
-        animationSpec = tween(180),
-        label = "itemBorder"
-    )
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.86f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "iconScale"
-    )
-    Surface(
-        onClick = onToggle,
-        shape = RoundedCornerShape(10.dp),
-        color = bgColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = borderColor
-        )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) Color.Transparent else Color.Transparent)
+            .clickable(onClick = onToggle)
+            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            modifier = Modifier.weight(1f)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .scale(iconScale)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            if (selected) accentColor.copy(alpha = 0.22f) else MapPointColors.SurfaceInteractive
-                        )
-                        .border(
-                            1.dp,
-                            if (selected) accentColor.copy(alpha = 0.7f) else MapPointColors.BorderSubtle,
-                            RoundedCornerShape(7.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = CategoryIcons.resolve(iconKey),
-                        contentDescription = null,
-                        tint = if (selected) accentColor else MapPointColors.InkMuted,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) MapPointColors.InkPrimary else MapPointColors.InkMuted,
-                    textDecoration = if (selected) TextDecoration.None else TextDecoration.LineThrough,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Icon(
+                imageVector = CategoryIcons.resolve(iconKey),
+                contentDescription = null,
+                tint = if (selected) accentColor else accentColor.copy(alpha = 0.35f),
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                color = if (selected) MapPointColors.InkPrimary else MapPointColors.InkMuted,
+                textDecoration = if (selected) TextDecoration.None else TextDecoration.LineThrough,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-            Surface(
-                onClick = onSoloOnly,
-                shape = RoundedCornerShape(6.dp),
-                color = MapPointColors.SurfaceInteractive
-            ) {
-                Text(
-                    text = "ONLY",
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor
-                )
-            }
+        Surface(
+            onClick = onSoloOnly,
+            shape = RoundedCornerShape(5.dp),
+            color = MapPointColors.SurfaceInteractive,
+            border = BorderStroke(1.dp, MapPointColors.BorderStrong)
+        ) {
+            Text(
+                text = "Only",
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MapPointColors.InkPrimary
+            )
         }
     }
 }

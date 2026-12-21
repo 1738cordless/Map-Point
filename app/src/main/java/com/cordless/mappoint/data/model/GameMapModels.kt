@@ -173,29 +173,44 @@ object CuratedGameCatalog {
         GameMapEntry(
             id = "gta-6",
             title = "Grand Theft Auto VI",
-            subtitle = "State of Leonida Interactive Atlas",
+            subtitle = "State of Leonida · Complete Interactive Atlas",
             regionName = "Leonida & Vice City",
             studio = "Rockstar Games",
             releaseYear = "2026",
             mapGenieUrl = "https://mapgenie.io/grand-theft-auto-6/maps/leonida",
             mapGenieSlug = "grand-theft-auto-6",
-            accentColor = Color(0xFFF47B6A),
+            accentColor = Color(0xFFE2B44D),
             keyArtRes = R.drawable.art_gta6,
             logoRes = R.drawable.logo_gta6,
             mapPreviewRes = R.drawable.map_preview_gta6,
             categories = listOf(
-                MapCategoryPreset("banks", "Banks", "Economy & Heists", "bank", Color(0xFF4ADE80), listOf("bank", "banks", "vault")),
-                MapCategoryPreset("atms", "ATMs & Safes", "Economy & Heists", "atm", Color(0xFF34D399), listOf("atm", "safe", "cash")),
-                MapCategoryPreset("shops", "Shops & Stores", "Economy & Heists", "shop", Color(0xFF60A5FA), listOf("shop", "store", "clothing", "convenience")),
-                MapCategoryPreset("ammunation", "Gun Stores", "Economy & Heists", "gun", Color(0xFFF87171), listOf("gun", "ammunation", "weapon shop")),
-                MapCategoryPreset("collectibles", "Collectibles", "Exploration", "collectible", Color(0xFFFBBF24), listOf("collectible", "letter", "scrap", "figure", "card")),
-                MapCategoryPreset("stunt-jumps", "Stunt Jumps", "Exploration", "jump", Color(0xFFFB923C), listOf("stunt", "jump", "ramp")),
-                MapCategoryPreset("viewpoints", "Landmarks", "Exploration", "landmark", Color(0xFFA78BFA), listOf("landmark", "viewpoint", "poi")),
-                MapCategoryPreset("vehicles", "Unique Vehicles", "Vehicles & Travel", "vehicle", Color(0xFF38BDF8), listOf("vehicle", "car", "supercar")),
-                MapCategoryPreset("aircraft", "Boats & Aircraft", "Vehicles & Travel", "aircraft", Color(0xFF22D3EE), listOf("boat", "helicopter", "aircraft", "heli")),
-                MapCategoryPreset("safehouses", "Safehouses", "Locations & Combat", "safehouse", Color(0xFFF472B6), listOf("safehouse", "property", "garage", "hideout")),
-                MapCategoryPreset("activities", "Side Activities", "Locations & Combat", "activity", Color(0xFFFACC15), listOf("activity", "mission", "stranger", "event", "race")),
-                MapCategoryPreset("weapons", "Weapons & Stashes", "Locations & Combat", "gun", Color(0xFFEF4444), listOf("weapon", "armor", "ammo", "stash"))
+                // Collectibles
+                MapCategoryPreset("collectible-cards", "Collectible Cards", "Collectibles", "card", Color(0xFFFACC15), listOf("collectible card", "card", "cards")),
+                MapCategoryPreset("flamingos", "Cocaine Flamingos", "Collectibles", "flamingo", Color(0xFFF472B6), listOf("flamingo", "cocaine flamingo")),
+                MapCategoryPreset("murals", "1010 Murals", "Collectibles", "mural", Color(0xFFC084FC), listOf("mural", "1010")),
+                MapCategoryPreset("book-swaps", "Book Swaps", "Collectibles", "book", Color(0xFFE2E8F0), listOf("book swap", "book")),
+                MapCategoryPreset("playlists", "Unique Playlists", "Collectibles", "music", Color(0xFF38BDF8), listOf("playlist", "music")),
+                MapCategoryPreset("stunt-jumps", "Stunt Jumps", "Collectibles", "ramp", Color(0xFFF1F5F9), listOf("stunt", "jump", "ramp")),
+                // Vehicles
+                MapCategoryPreset("standout-vehicles", "Standout Vehicles", "Vehicles", "carGold", Color(0xFFF5C42F), listOf("standout", "unique vehicle", "special car")),
+                MapCategoryPreset("randy-vehicles", "Randy Vehicles", "Vehicles", "carGold", Color(0xFFFB923C), listOf("randy")),
+                MapCategoryPreset("moses-vehicles", "Moses Vehicles", "Vehicles", "carGold", Color(0xFF60A5FA), listOf("moses")),
+                MapCategoryPreset("wyman-untowables", "Wyman's Untowables", "Vehicles", "carGold", Color(0xFFE2E8F0), listOf("wyman", "untowable")),
+                MapCategoryPreset("mod-shops", "Mod Shops & Garages", "Vehicles", "garage", Color(0xFF2DD4BF), listOf("mod shop", "garage", "customs")),
+                // Weapons
+                MapCategoryPreset("unique-weapons", "Unique Weapon Variants", "Weapons", "weapon", Color(0xFFF5C42F), listOf("unique weapon", "weapon variant", "weapon")),
+                MapCategoryPreset("ammunation", "Ammu-Nations", "Weapons", "gun", Color(0xFFF87171), listOf("ammu-nation", "ammunation", "gun store")),
+                // Robberies & Financial
+                MapCategoryPreset("banks", "Banks", "Robberies & Financial", "bank", Color(0xFF4ADE80), listOf("bank", "banks", "vault")),
+                MapCategoryPreset("atms", "ATMs", "Robberies & Financial", "atm", Color(0xFF34D399), listOf("atm", "cash machine")),
+                MapCategoryPreset("jewelry", "Jewelry Stores", "Robberies & Financial", "jewelry", Color(0xFFF472B6), listOf("jewelry", "jewellery")),
+                MapCategoryPreset("fences", "Fences & Pawn Shops", "Robberies & Financial", "shop", Color(0xFFFACC15), listOf("fence", "pawn", "payday")),
+                // Locations & Activities
+                MapCategoryPreset("safehouses", "Safehouses", "Locations & Activities", "safehouse", Color(0xFFE2E8F0), listOf("safehouse", "property", "hideout")),
+                MapCategoryPreset("bars", "Bars & Clubs", "Locations & Activities", "bar", Color(0xFFE2E8F0), listOf("bar", "club", "nightclub")),
+                MapCategoryPreset("diners", "Diners & Restaurants", "Locations & Activities", "diner", Color(0xFFF1F5F9), listOf("diner", "restaurant", "burger", "food")),
+                MapCategoryPreset("gas-stations", "Gas Stations", "Locations & Activities", "gas", Color(0xFFE2E8F0), listOf("gas", "fuel")),
+                MapCategoryPreset("random-events", "Random Events", "Locations & Activities", "event", Color(0xFFFACC15), listOf("random event", "event", "stranger", "activity"))
             )
         ),
         GameMapEntry(
