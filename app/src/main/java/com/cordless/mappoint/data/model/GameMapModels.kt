@@ -33,24 +33,116 @@ data class GameMapEntry(
 data class SavedGameFilterState(
     val gameId: String,
     /**
-     * When non-empty, ONLY categories matching these labels/ids are shown (e.g. ["Banks"]).
-     * When empty, all categories are shown unless [hiddenCategories] excludes some.
+     * "ALL"  -> all items visible except [disabledItems]
+     * "NONE" -> all items hidden except [enabledItems]
      */
-    val soloCategories: List<String> = emptyList(),
-    val hiddenCategories: List<String> = emptyList(),
+    val filterMode: String = "ALL",
+    val enabledItems: List<String> = emptyList(),
+    val disabledItems: List<String> = emptyList(),
     val searchQuery: String = "",
     val hideFound: Boolean = false,
     val lastUrl: String = "",
     val lastOpenedEpochMs: Long = 0L
 ) {
+    val isHideAllBase: Boolean
+        get() = filterMode == "NONE"
+
     val hasActiveFilter: Boolean
-        get() = soloCategories.isNotEmpty() || hiddenCategories.isNotEmpty() || searchQuery.isNotBlank() || hideFound
+        get() = isHideAllBase || disabledItems.isNotEmpty() || searchQuery.isNotBlank() || hideFound
+
+    fun isItemVisible(label: String): Boolean {
+        return if (isHideAllBase) {
+            enabledItems.any { it.equals(label, ignoreCase = true) }
+        } else {
+            disabledItems.none { it.equals(label, ignoreCase = true) }
+        }
+    }
+
+    fun toggleItem(label: String): SavedGameFilterState {
+        return if (isHideAllBase) {
+            val exists = enabledItems.any { it.equals(label, ignoreCase = true) }
+            val next = if (exists) {
+                enabledItems.filterNot { it.equals(label, ignoreCase = true) }
+            } else {
+                enabledItems + label
+            }
+            copy(enabledItems = next)
+        } else {
+            val isHidden = disabledItems.any { it.equals(label, ignoreCase = true) }
+            val next = if (isHidden) {
+                disabledItems.filterNot { it.equals(label, ignoreCase = true) }
+            } else {
+                disabledItems + label
+            }
+            copy(disabledItems = next)
+        }
+    }
+
+    fun toggleGroup(itemLabels: List<String>): SavedGameFilterState {
+        val anyVisible = itemLabels.any { isItemVisible(it) }
+        return if (anyVisible) {
+            // Hide every item in this category group
+            if (isHideAllBase) {
+                copy(
+                    enabledItems = enabledItems.filterNot { existing ->
+                        itemLabels.any { it.equals(existing, ignoreCase = true) }
+                    }
+                )
+            } else {
+                val merged = disabledItems.toMutableList()
+                for (lbl in itemLabels) {
+                    if (merged.none { it.equals(lbl, ignoreCase = true) }) {
+                        merged.add(lbl)
+                    }
+                }
+                copy(disabledItems = merged)
+            }
+        } else {
+            // Show/highlight every item in this category group
+            if (isHideAllBase) {
+                val merged = enabledItems.toMutableList()
+                for (lbl in itemLabels) {
+                    if (merged.none { it.equals(lbl, ignoreCase = true) }) {
+                        merged.add(lbl)
+                    }
+                }
+                copy(enabledItems = merged)
+            } else {
+                copy(
+                    disabledItems = disabledItems.filterNot { existing ->
+                        itemLabels.any { it.equals(existing, ignoreCase = true) }
+                    }
+                )
+            }
+        }
+    }
+
+    fun hideAll(): SavedGameFilterState = copy(
+        filterMode = "NONE",
+        enabledItems = emptyList(),
+        disabledItems = emptyList()
+    )
+
+    fun showAll(): SavedGameFilterState = copy(
+        filterMode = "ALL",
+        enabledItems = emptyList(),
+        disabledItems = emptyList(),
+        searchQuery = "",
+        hideFound = false
+    )
+
+    fun soloItem(label: String): SavedGameFilterState = copy(
+        filterMode = "NONE",
+        enabledItems = listOf(label),
+        disabledItems = emptyList()
+    )
 
     fun summaryLabel(): String? = when {
-        soloCategories.size == 1 -> "Only: ${soloCategories.first()}"
-        soloCategories.size > 1 -> "${soloCategories.size} categories active"
+        isHideAllBase && enabledItems.isEmpty() -> "All hidden"
+        isHideAllBase && enabledItems.size == 1 -> "Only: ${enabledItems.first()}"
+        isHideAllBase && enabledItems.size > 1 -> "${enabledItems.size} highlighted"
         searchQuery.isNotBlank() -> "Search: \"$searchQuery\""
-        hiddenCategories.isNotEmpty() -> "${hiddenCategories.size} hidden"
+        disabledItems.isNotEmpty() -> "${disabledItems.size} hidden"
         hideFound -> "Hiding found"
         else -> null
     }
@@ -72,14 +164,18 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_gta6,
             mapPreviewRes = R.drawable.map_preview_gta6,
             categories = listOf(
-                MapCategoryPreset("banks", "Banks", "Economy & Heists", listOf("bank", "banks", "atm", "vault")),
-                MapCategoryPreset("shops", "Shops & Stores", "Economy & Heists", listOf("shop", "store", "ammunation", "gun", "clothing")),
+                MapCategoryPreset("banks", "Banks", "Economy & Heists", listOf("bank", "banks", "vault")),
+                MapCategoryPreset("atms", "ATMs & Safes", "Economy & Heists", listOf("atm", "safe", "cash")),
+                MapCategoryPreset("shops", "Shops & Stores", "Economy & Heists", listOf("shop", "store", "clothing", "convenience")),
+                MapCategoryPreset("ammunation", "Gun Stores", "Economy & Heists", listOf("gun", "ammunation", "weapon shop")),
                 MapCategoryPreset("collectibles", "Collectibles", "Exploration", listOf("collectible", "letter", "scrap", "figure", "card")),
                 MapCategoryPreset("stunt-jumps", "Stunt Jumps", "Exploration", listOf("stunt", "jump", "ramp")),
-                MapCategoryPreset("vehicles", "Unique Vehicles", "Vehicles", listOf("vehicle", "car", "boat", "helicopter", "aircraft")),
-                MapCategoryPreset("safehouses", "Safehouses", "Locations", listOf("safehouse", "property", "garage", "hideout")),
-                MapCategoryPreset("activities", "Side Activities", "Activities", listOf("activity", "mission", "stranger", "event", "race")),
-                MapCategoryPreset("weapons", "Weapons & Gear", "Combat", listOf("weapon", "armor", "ammo", "stash"))
+                MapCategoryPreset("viewpoints", "Landmarks & Sightseeing", "Exploration", listOf("landmark", "viewpoint", "poi")),
+                MapCategoryPreset("vehicles", "Unique Vehicles", "Vehicles & Travel", listOf("vehicle", "car", "supercar")),
+                MapCategoryPreset("aircraft", "Boats & Aircraft", "Vehicles & Travel", listOf("boat", "helicopter", "aircraft", "heli")),
+                MapCategoryPreset("safehouses", "Safehouses & Garages", "Locations", listOf("safehouse", "property", "garage", "hideout")),
+                MapCategoryPreset("activities", "Side Activities", "Combat & Activities", listOf("activity", "mission", "stranger", "event", "race")),
+                MapCategoryPreset("weapons", "Weapons & Stashes", "Combat & Activities", listOf("weapon", "armor", "ammo", "stash"))
             )
         ),
         GameMapEntry(
@@ -103,7 +199,8 @@ object CuratedGameCatalog {
                 MapCategoryPreset("overcharge", "Overcharge Signs", "Collectibles", listOf("overcharge", "sign")),
                 MapCategoryPreset("phones", "Smartphones", "Collectibles", listOf("phone", "smartphone")),
                 MapCategoryPreset("vats", "Chaos & Vats", "Activities", listOf("vat", "challenge", "chaos")),
-                MapCategoryPreset("fast-travel", "Fast Travel", "Locations", listOf("fast travel", "base", "fort"))
+                MapCategoryPreset("challenges", "Traversal Challenges", "Activities", listOf("traversal", "buck", "challenge")),
+                MapCategoryPreset("fast-travel", "Fast Travel & Bases", "Locations", listOf("fast travel", "base", "fort"))
             )
         ),
         GameMapEntry(
@@ -120,13 +217,13 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_minecraft_dungeons_2,
             mapPreviewRes = R.drawable.map_preview_minecraft_dungeons_2,
             categories = listOf(
-                MapCategoryPreset("chests", "Chests & Loot", "Loot", listOf("chest", "obsidian", "gold", "loot")),
+                MapCategoryPreset("chests", "Chests & Loot", "Loot & Gear", listOf("chest", "obsidian", "gold", "loot")),
+                MapCategoryPreset("runes", "Runes & Artifacts", "Loot & Gear", listOf("rune", "artifact", "relic", "scroll")),
                 MapCategoryPreset("dungeons", "Dungeons & Trials", "Locations", listOf("dungeon", "trial", "crypt", "cave")),
+                MapCategoryPreset("waypoints", "Waypoints & Camps", "Locations", listOf("waypoint", "camp", "fast travel")),
                 MapCategoryPreset("rifts", "Rifts & Portals", "Exploration", listOf("rift", "portal", "secret")),
-                MapCategoryPreset("bosses", "Bosses", "Combat", listOf("boss", "mini-boss", "champion")),
-                MapCategoryPreset("merchants", "Merchants", "Services", listOf("merchant", "blacksmith", "trader", "vendor")),
-                MapCategoryPreset("runes", "Runes & Artifacts", "Collectibles", listOf("rune", "artifact", "relic", "scroll")),
-                MapCategoryPreset("waypoints", "Waypoints", "Locations", listOf("waypoint", "camp", "fast travel"))
+                MapCategoryPreset("bosses", "Bosses & Champions", "Combat", listOf("boss", "mini-boss", "champion")),
+                MapCategoryPreset("merchants", "Merchants & Blacksmiths", "Services", listOf("merchant", "blacksmith", "trader", "vendor"))
             )
         ),
         GameMapEntry(
@@ -143,13 +240,13 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_mortal_shell_2,
             mapPreviewRes = R.drawable.map_preview_mortal_shell_2,
             categories = listOf(
-                MapCategoryPreset("shells", "Shells", "Builds", listOf("shell", "shells")),
-                MapCategoryPreset("weapons", "Weapons & Upgrades", "Builds", listOf("weapon", "anvil", "acid", "upgrade")),
+                MapCategoryPreset("shells", "Shells", "Builds & Gear", listOf("shell", "shells")),
+                MapCategoryPreset("weapons", "Weapons & Upgrades", "Builds & Gear", listOf("weapon", "anvil", "acid", "upgrade")),
+                MapCategoryPreset("items", "Permanent Pickups", "Builds & Gear", listOf("pickup", "item", "etching", "tar", "glimpse")),
                 MapCategoryPreset("bosses", "Bosses", "Combat", listOf("boss", "grisha", "mini-boss")),
                 MapCategoryPreset("dungeons", "Dungeons & Sanctums", "Locations", listOf("dungeon", "sanctum", "temple", "crypt")),
-                MapCategoryPreset("items", "Permanent Pickups", "Loot", listOf("pickup", "item", "etching", "tar", "glimpse")),
-                MapCategoryPreset("npcs", "NPCs & Merchants", "Services", listOf("npc", "merchant", "sester", "vlas")),
-                MapCategoryPreset("shrines", "Shrines & Checkpoints", "Locations", listOf("shrine", "checkpoint", "bonfire"))
+                MapCategoryPreset("shrines", "Shrines & Checkpoints", "Locations", listOf("shrine", "checkpoint", "bonfire")),
+                MapCategoryPreset("npcs", "NPCs & Merchants", "Services", listOf("npc", "merchant", "sester", "vlas"))
             )
         )
     )

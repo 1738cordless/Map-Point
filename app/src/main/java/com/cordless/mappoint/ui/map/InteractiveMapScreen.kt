@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -132,9 +133,9 @@ fun InteractiveMapScreen(
 
     fun pushFilterToWebView(wv: WebView?, state: SavedGameFilterState) {
         if (wv == null) return
-        val soloTerms = resolveTerms(state.soloCategories)
-        val hiddenTerms = resolveTerms(state.hiddenCategories)
-        val js = MapGenieBridge.buildApplyFilterCall(state, soloTerms, hiddenTerms)
+        val enabledTerms = resolveTerms(state.enabledItems)
+        val disabledTerms = resolveTerms(state.disabledItems)
+        val js = MapGenieBridge.buildApplyFilterCall(state, enabledTerms, disabledTerms)
         wv.evaluateJavascript(js, null)
     }
 
@@ -637,6 +638,13 @@ fun MapFilterPanel(
         discoveredCategories.filter { it.lowercase() !in presetNames }.take(18)
     }
 
+    val groupedPresets = remember(game.categories) {
+        game.categories.groupBy { it.group }
+    }
+
+    val allShown = !filterState.isHideAllBase && filterState.disabledItems.isEmpty()
+    val allHidden = filterState.isHideAllBase && filterState.enabledItems.isEmpty()
+
     Surface(
         modifier = Modifier
             .fillMaxHeight()
@@ -680,6 +688,74 @@ fun MapFilterPanel(
                 }
             }
 
+            // Prominent Show All / Hide All Controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    onClick = { onUpdateFilter { it.showAll() } },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (allShown) game.accentColor else MapPointColors.SurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (allShown) game.accentColor else MapPointColors.BorderStrong
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            tint = if (allShown) Color(0xFF140E04) else MapPointColors.InkPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Show All",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (allShown) Color(0xFF140E04) else MapPointColors.InkPrimary
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = { onUpdateFilter { it.hideAll() } },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (allHidden) game.accentColor else MapPointColors.SurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (allHidden) game.accentColor else MapPointColors.BorderStrong
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            tint = if (allHidden) Color(0xFF140E04) else MapPointColors.InkPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Hide All",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (allHidden) Color(0xFF140E04) else MapPointColors.InkPrimary
+                        )
+                    }
+                }
+            }
+
             // Search Box (persisted!)
             OutlinedTextField(
                 value = localSearch,
@@ -688,7 +764,7 @@ fun MapFilterPanel(
                     onUpdateFilter { it.copy(searchQuery = value) }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Filter markers by name (e.g. Bank)…") },
+                placeholder = { Text("Search markers (e.g. Bank)…") },
                 leadingIcon = {
                     Icon(Icons.Rounded.Search, contentDescription = null, tint = MapPointColors.InkSecondary)
                 },
@@ -763,82 +839,77 @@ fun MapFilterPanel(
             HorizontalDivider(color = MapPointColors.BorderSubtle)
 
             Text(
-                text = "SHOW ONLY SELECTED CATEGORIES",
+                text = "TAP CATEGORY TITLE TO HIDE/SHOW GROUP · TAP ITEM TO HIGHLIGHT",
                 style = MaterialTheme.typography.labelSmall,
                 color = MapPointColors.InkMuted
             )
 
-            // Category List (tap to toggle solo-include; persists immediately)
+            // Grouped Categories List
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                items(game.categories, key = { it.id }) { cat ->
-                    val isSelected = filterState.soloCategories.any {
-                        it.equals(cat.label, ignoreCase = true)
+                groupedPresets.forEach { (groupName, groupItems) ->
+                    val itemLabels = groupItems.map { it.label }
+                    val visibleCount = itemLabels.count { filterState.isItemVisible(it) }
+                    val groupActive = visibleCount > 0
+
+                    item(key = "group_$groupName") {
+                        CategoryGroupHeaderRow(
+                            title = groupName,
+                            visibleCount = visibleCount,
+                            totalCount = groupItems.size,
+                            isActive = groupActive,
+                            accentColor = game.accentColor,
+                            onToggleGroup = {
+                                onUpdateFilter { it.toggleGroup(itemLabels) }
+                            }
+                        )
                     }
-                    CategoryToggleRow(
-                        label = cat.label,
-                        group = cat.group,
-                        selected = isSelected,
-                        accentColor = game.accentColor,
-                        onToggle = {
-                            onUpdateFilter { current ->
-                                val next = if (isSelected) {
-                                    current.soloCategories.filterNot { it.equals(cat.label, ignoreCase = true) }
-                                } else {
-                                    current.soloCategories + cat.label
-                                }
-                                current.copy(soloCategories = next, hiddenCategories = emptyList())
+
+                    items(groupItems, key = { it.id }) { cat ->
+                        val isHighlighted = filterState.isItemVisible(cat.label)
+                        CategoryToggleRow(
+                            label = cat.label,
+                            selected = isHighlighted,
+                            accentColor = game.accentColor,
+                            onToggle = {
+                                onUpdateFilter { it.toggleItem(cat.label) }
+                            },
+                            onSoloOnly = {
+                                onUpdateFilter { it.soloItem(cat.label) }
                             }
-                        },
-                        onSoloOnly = {
-                            onUpdateFilter { current ->
-                                current.copy(
-                                    soloCategories = listOf(cat.label),
-                                    hiddenCategories = emptyList()
-                                )
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 if (extraLiveCategories.isNotEmpty()) {
-                    item {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "DISCOVERED FROM LIVE MAP",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MapPointColors.InkMuted
+                    val liveVisibleCount = extraLiveCategories.count { filterState.isItemVisible(it) }
+                    item(key = "group_live_discovered") {
+                        Spacer(Modifier.height(4.dp))
+                        CategoryGroupHeaderRow(
+                            title = "Live Map Categories",
+                            visibleCount = liveVisibleCount,
+                            totalCount = extraLiveCategories.size,
+                            isActive = liveVisibleCount > 0,
+                            accentColor = game.accentColor,
+                            onToggleGroup = {
+                                onUpdateFilter { it.toggleGroup(extraLiveCategories) }
+                            }
                         )
                     }
                     items(extraLiveCategories, key = { "live_$it" }) { liveName ->
-                        val isSelected = filterState.soloCategories.any {
-                            it.equals(liveName, ignoreCase = true)
-                        }
+                        val isHighlighted = filterState.isItemVisible(liveName)
                         CategoryToggleRow(
                             label = liveName,
-                            group = "Live Category",
-                            selected = isSelected,
+                            selected = isHighlighted,
                             accentColor = game.accentColor,
                             onToggle = {
-                                onUpdateFilter { current ->
-                                    val next = if (isSelected) {
-                                        current.soloCategories.filterNot { it.equals(liveName, ignoreCase = true) }
-                                    } else {
-                                        current.soloCategories + liveName
-                                    }
-                                    current.copy(soloCategories = next, hiddenCategories = emptyList())
-                                }
+                                onUpdateFilter { it.toggleItem(liveName) }
                             },
                             onSoloOnly = {
-                                onUpdateFilter { current ->
-                                    current.copy(
-                                        soloCategories = listOf(liveName),
-                                        hiddenCategories = emptyList()
-                                    )
-                                }
+                                onUpdateFilter { it.soloItem(liveName) }
                             }
                         )
                     }
@@ -857,7 +928,7 @@ fun MapFilterPanel(
                 ) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Show All")
+                    Text("Reset")
                 }
                 Button(
                     onClick = onClose,
@@ -867,7 +938,7 @@ fun MapFilterPanel(
                         contentColor = Color(0xFF140E04)
                     )
                 ) {
-                    Text("Apply & Save", fontWeight = FontWeight.Bold)
+                    Text("Done", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -875,9 +946,62 @@ fun MapFilterPanel(
 }
 
 @Composable
+private fun CategoryGroupHeaderRow(
+    title: String,
+    visibleCount: Int,
+    totalCount: Int,
+    isActive: Boolean,
+    accentColor: Color,
+    onToggleGroup: () -> Unit
+) {
+    Surface(
+        onClick = onToggleGroup,
+        shape = RoundedCornerShape(10.dp),
+        color = if (isActive) MapPointColors.SurfaceInteractive else MapPointColors.Obsidian,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isActive) accentColor.copy(alpha = 0.45f) else MapPointColors.BorderSubtle
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (isActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    contentDescription = if (isActive) "Hide category" else "Show category",
+                    tint = if (isActive) accentColor else MapPointColors.InkMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = title.uppercase(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = if (isActive) MapPointColors.InkPrimary else MapPointColors.InkMuted
+                )
+            }
+
+            Text(
+                text = "$visibleCount/$totalCount",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isActive) accentColor else MapPointColors.InkMuted
+            )
+        }
+    }
+}
+
+@Composable
 private fun CategoryToggleRow(
     label: String,
-    group: String,
     selected: Boolean,
     accentColor: Color,
     onToggle: () -> Unit,
@@ -885,17 +1009,17 @@ private fun CategoryToggleRow(
 ) {
     Surface(
         onClick = onToggle,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) accentColor.copy(alpha = 0.14f) else MapPointColors.SurfaceElevated,
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) accentColor.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated.copy(alpha = 0.55f),
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) accentColor.copy(alpha = 0.75f) else MapPointColors.BorderSubtle
+            color = if (selected) accentColor.copy(alpha = 0.80f) else MapPointColors.BorderSubtle
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 16.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -906,7 +1030,7 @@ private fun CategoryToggleRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(20.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(if (selected) accentColor else MapPointColors.SurfaceInteractive)
                         .border(
@@ -921,24 +1045,17 @@ private fun CategoryToggleRow(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             tint = Color(0xFF140E04),
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
-                Column {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MapPointColors.InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = group,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MapPointColors.InkMuted
-                    )
-                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) MapPointColors.InkPrimary else MapPointColors.InkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Surface(

@@ -1,6 +1,6 @@
 # Map Point
 
-![Version](https://img.shields.io/badge/version-v1.0.0-E8A838?style=flat-square)
+![Version](https://img.shields.io/badge/version-v0.1-E8A838?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-34C77B?style=flat-square)
 ![Input](https://img.shields.io/badge/input-Controller%20%26%20Touch-5C8CE6?style=flat-square)
 ![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Jetpack%20Compose-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 ---
 
-## Curated Games (`v1.0.0`)
+## Curated Games (`v0.1`)
 
 | Game | Interactive Region | Data Source |
 | :--- | :--- | :--- |
@@ -28,7 +28,9 @@
 - **Instant Saved-Filter Badges:** See active saved filters right on each game card (e.g., `Only: Banks` on GTA VI) before you even launch the map.
 
 ### Persistent Marker Filtering (Survives Relaunch)
-- **Solo & Multi-Category Filtering:** Open the native **Filters** drawer to isolate a single category with one tap (e.g., **ONLY → Banks** in GTA VI) or combine multiple categories, search queries, and *Hide Found* toggles.
+- **Show All / Hide All:** Instantly reveal or clear every marker category with one tap or controller press.
+- **Category Group Toggles:** Tap any category title (e.g., *Economy & Heists*, *Exploration*, *Combat*) to hide or show that entire category group at once.
+- **Individual Marker Highlighting:** Tap individual items inside any category (e.g., **Banks**, **Stunt Jumps**, **Shells**) to highlight/toggle them, or tap **ONLY** to isolate a single marker type.
 - **Automatic Persistence:** Every filter selection, search query, and last-visited map view is stored locally with Jetpack DataStore and automatically restored the next time you relaunch Map Point.
 - **Live Map Sync:** Dynamically discovers live categories from MapGenie alongside curated quick-filter presets.
 

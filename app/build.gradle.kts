@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,6 +23,15 @@ android {
 
         buildConfigField("String", "GITHUB_OWNER", "\"1738cordless\"")
         buildConfigField("String", "GITHUB_REPO", "\"Map-Point\"")
+    }
+
+    applicationVariants.all {
+        val variant = this
+        variant.outputs
+            .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
+            .forEach { output ->
+                output.outputFileName = "Map-Point.${variant.versionName}.apk"
+            }
     }
 
     buildTypes {

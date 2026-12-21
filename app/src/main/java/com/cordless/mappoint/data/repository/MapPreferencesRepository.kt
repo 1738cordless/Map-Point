@@ -80,12 +80,7 @@ class MapPreferencesRepository(private val context: Context) {
 
     suspend fun clearFilters(gameId: String) {
         updateFilterState(gameId) { current ->
-            current.copy(
-                soloCategories = emptyList(),
-                hiddenCategories = emptyList(),
-                searchQuery = "",
-                hideFound = false
-            )
+            current.showAll()
         }
     }
 

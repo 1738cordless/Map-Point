@@ -8,7 +8,7 @@ import org.json.JSONObject
  * JavaScript bridge injected into the MapGenie WebView to:
  * 1. Apply clean native styling (hiding promotional banners/clutter while keeping the map full-bleed).
  * 2. Discover live categories from the interactive map and report them to Android.
- * 3. Apply and restore persisted user filters (e.g. "Only: Banks" in GTA 6) across app relaunches.
+ * 3. Apply and restore persisted user filters (Hide All, Show All, category toggles, and individual highlights).
  * 4. Enable smooth gamepad panning, zooming, and crosshair pin selection.
  */
 object MapGenieBridge {
@@ -20,7 +20,6 @@ object MapGenieBridge {
             if (window.__mapPointInitialized) return;
             window.__mapPointInitialized = true;
 
-            // Inject subtle native-feeling CSS overrides
             const style = document.createElement('style');
             style.id = 'mappoint-native-style';
             style.textContent = `
@@ -83,8 +82,9 @@ object MapGenieBridge {
             window.__mapPointApplyFilter = function(configJson) {
                 try {
                     const cfg = typeof configJson === 'string' ? JSON.parse(configJson) : configJson;
-                    const soloTerms = (cfg.soloTerms || []).map(t => t.toLowerCase());
-                    const hiddenTerms = (cfg.hiddenTerms || []).map(t => t.toLowerCase());
+                    const mode = cfg.filterMode || 'ALL';
+                    const enabledTerms = (cfg.enabledTerms || []).map(t => t.toLowerCase());
+                    const disabledTerms = (cfg.disabledTerms || []).map(t => t.toLowerCase());
                     const searchQuery = (cfg.searchQuery || '').trim();
                     const hideFound = !!cfg.hideFound;
 
@@ -101,47 +101,49 @@ object MapGenieBridge {
                         searchInput.dispatchEvent(new Event('change', { bubbles: true }));
                     }
 
-                    // 2. Apply Hide All / Show All + Solo category matching
+                    // 2. Apply Hide All / Show All + Category/Item visibility
                     const buttons = Array.from(document.querySelectorAll('button, a, .btn, [role="button"]'));
                     const hideAllBtn = buttons.find(b => /hide all/i.test((b.textContent || '').trim()));
                     const showAllBtn = buttons.find(b => /show all/i.test((b.textContent || '').trim()));
 
-                    const catEls = findCategoryElements();
-                    if (soloTerms.length > 0) {
+                    if (mode === 'NONE') {
                         if (hideAllBtn) hideAllBtn.click();
-                        setTimeout(() => {
-                            const refreshed = findCategoryElements();
-                            refreshed.forEach(el => {
-                                const label = (el.textContent || '').toLowerCase();
-                                const matches = soloTerms.some(term => label.includes(term));
-                                const isHidden = el.classList.contains('hidden') ||
-                                    el.classList.contains('category-hidden') ||
-                                    el.classList.contains('inactive') ||
-                                    el.getAttribute('aria-pressed') === 'false';
-                                if (matches && isHidden) {
-                                    el.click();
-                                } else if (!matches && !isHidden && !hideAllBtn) {
-                                    el.click();
-                                }
-                            });
-                        }, 180);
-                    } else if (hiddenTerms.length > 0) {
-                        if (showAllBtn) showAllBtn.click();
-                        setTimeout(() => {
-                            const refreshed = findCategoryElements();
-                            refreshed.forEach(el => {
-                                const label = (el.textContent || '').toLowerCase();
-                                const shouldHide = hiddenTerms.some(term => label.includes(term));
-                                const isHidden = el.classList.contains('hidden') ||
-                                    el.classList.contains('category-hidden') ||
-                                    el.classList.contains('inactive');
-                                if (shouldHide && !isHidden) {
-                                    el.click();
-                                }
-                            });
-                        }, 180);
+                        if (enabledTerms.length > 0) {
+                            setTimeout(() => {
+                                const refreshed = findCategoryElements();
+                                refreshed.forEach(el => {
+                                    const label = (el.textContent || '').toLowerCase();
+                                    const shouldShow = enabledTerms.some(term => label.includes(term));
+                                    const isHidden = el.classList.contains('hidden') ||
+                                        el.classList.contains('category-hidden') ||
+                                        el.classList.contains('inactive') ||
+                                        el.getAttribute('aria-pressed') === 'false';
+                                    if (shouldShow && isHidden) {
+                                        el.click();
+                                    } else if (!shouldShow && !isHidden && !hideAllBtn) {
+                                        el.click();
+                                    }
+                                });
+                            }, 180);
+                        }
                     } else {
                         if (showAllBtn) showAllBtn.click();
+                        if (disabledTerms.length > 0) {
+                            setTimeout(() => {
+                                const refreshed = findCategoryElements();
+                                refreshed.forEach(el => {
+                                    const label = (el.textContent || '').toLowerCase();
+                                    const shouldHide = disabledTerms.some(term => label.includes(term));
+                                    const isHidden = el.classList.contains('hidden') ||
+                                        el.classList.contains('category-hidden') ||
+                                        el.classList.contains('inactive') ||
+                                        el.getAttribute('aria-pressed') === 'false';
+                                    if (shouldHide && !isHidden) {
+                                        el.click();
+                                    }
+                                });
+                            }, 180);
+                        }
                     }
 
                     // 3. Apply Hide Found toggle if available
@@ -154,7 +156,6 @@ object MapGenieBridge {
                         }
                     }
 
-                    // Notify Android of current URL
                     if (window.$JS_INTERFACE_NAME) {
                         window.$JS_INTERFACE_NAME.onMapUrlChanged(window.location.href);
                     }
@@ -163,15 +164,12 @@ object MapGenieBridge {
                 }
             };
 
-            // Gamepad smooth pan / zoom helpers
             window.__mapPointPan = function(dx, dy) {
                 try {
-                    // Try MapLibre / Mapbox GL instance if exposed
                     if (window.map && typeof window.map.panBy === 'function') {
                         window.map.panBy([dx, dy], { duration: 0 });
                         return;
                     }
-                    // Fallback: synthetic pointer drag on map canvas
                     const canvas = document.querySelector('canvas.mapboxgl-canvas, canvas.maplibregl-canvas, .leaflet-container, canvas');
                     if (!canvas) return;
                     const rect = canvas.getBoundingClientRect();
@@ -215,7 +213,6 @@ object MapGenieBridge {
                 } catch (e) {}
             };
 
-            // Discover categories once DOM settles
             setTimeout(window.__mapPointExtractCategories, 1200);
             setTimeout(window.__mapPointExtractCategories, 3200);
         })();
@@ -223,12 +220,13 @@ object MapGenieBridge {
 
     fun buildApplyFilterCall(
         state: SavedGameFilterState,
-        soloMatchTerms: List<String>,
-        hiddenMatchTerms: List<String>
+        enabledMatchTerms: List<String>,
+        disabledMatchTerms: List<String>
     ): String {
         val payload = JSONObject().apply {
-            put("soloTerms", JSONArray(soloMatchTerms))
-            put("hiddenTerms", JSONArray(hiddenMatchTerms))
+            put("filterMode", state.filterMode)
+            put("enabledTerms", JSONArray(enabledMatchTerms))
+            put("disabledTerms", JSONArray(disabledMatchTerms))
             put("searchQuery", state.searchQuery)
             put("hideFound", state.hideFound)
         }
