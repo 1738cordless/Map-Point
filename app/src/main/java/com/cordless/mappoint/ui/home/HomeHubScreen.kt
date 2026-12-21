@@ -96,6 +96,9 @@ import androidx.compose.ui.unit.sp
 import com.cordless.mappoint.data.model.GameMapEntry
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.updater.UpdateUiState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.cordless.mappoint.ui.controller.GamepadButton
+import com.cordless.mappoint.ui.controller.GamepadInputBus
 import com.cordless.mappoint.ui.controller.ControllerHintPill
 import com.cordless.mappoint.ui.theme.MapPointColors
 import kotlinx.coroutines.delay
@@ -121,6 +124,7 @@ fun HomeHubScreen(
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf("curated") }
+    val gridState = rememberLazyGridState()
 
     val orderedGames = remember(games, favoriteIds, searchQuery, sortMode, filterStates) {
         val filtered = games.filter { game ->
@@ -144,6 +148,35 @@ fun HomeHubScreen(
     val activeSpotlight = orderedGames.find { it.id == spotlightGame.id }
         ?: orderedGames.firstOrNull()
         ?: games.first()
+
+    // Direct hardware gamepad navigation on Hub (never loses focus!)
+    LaunchedEffect(orderedGames, activeSpotlight.id) {
+        GamepadInputBus.buttons.collect { button ->
+            if (orderedGames.isEmpty()) return@collect
+            val currentIdx = orderedGames.indexOfFirst { it.id == activeSpotlight.id }.coerceAtLeast(0)
+            when (button) {
+                GamepadButton.RIGHT, GamepadButton.DOWN -> {
+                    val nextIdx = (currentIdx + 1) % orderedGames.size
+                    spotlightGame = orderedGames[nextIdx]
+                    gridState.animateScrollToItem(nextIdx + 2)
+                }
+                GamepadButton.LEFT, GamepadButton.UP -> {
+                    val prevIdx = (currentIdx - 1 + orderedGames.size) % orderedGames.size
+                    spotlightGame = orderedGames[prevIdx]
+                    gridState.animateScrollToItem(prevIdx + 2)
+                }
+                GamepadButton.A -> onOpenGame(activeSpotlight, false)
+                GamepadButton.X -> onOpenGame(activeSpotlight, true)
+                GamepadButton.Y -> onOpenUpdater()
+                GamepadButton.RB -> onToggleFavorite(activeSpotlight.id)
+                GamepadButton.LB -> {
+                    val modes = listOf("curated", "progress", "az", "pinned")
+                    sortMode = modes[(modes.indexOf(sortMode) + 1) % modes.size]
+                }
+                else -> {}
+            }
+        }
+    }
 
     val ambientAccent by animateColorAsState(
         targetValue = activeSpotlight.accentColor,
@@ -343,6 +376,7 @@ fun HomeHubScreen(
             // Main Content: Animated Spotlight Hero + Curated Game Atlas Grid
             LazyVerticalGrid(
                 columns = GridCells.Fixed(gridColumns),
+                state = gridState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(
                     start = 20.dp,
