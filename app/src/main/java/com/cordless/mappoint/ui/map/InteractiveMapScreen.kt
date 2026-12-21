@@ -45,7 +45,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -305,6 +307,13 @@ fun InteractiveMapScreen(
                                     }
                                 }
                             }
+
+                            @JavascriptInterface
+                            fun onMarkerFoundToggled(markerTitle: String, isFound: Boolean) {
+                                scope.launch {
+                                    onUpdateFilter { it.setMarkerFound(markerTitle, isFound) }
+                                }
+                            }
                         },
                         MapGenieBridge.JS_INTERFACE_NAME
                     )
@@ -414,8 +423,9 @@ fun InteractiveMapScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         val summary = filterState.summaryLabel()
+                        val foundLabel = if (filterState.foundCount > 0) " · ${filterState.foundCount} found" else ""
                         Text(
-                            text = summary ?: "All markers · Saved automatically",
+                            text = (summary ?: "All markers") + foundLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (summary != null) game.accentColor else MapPointColors.InkMuted,
                             maxLines = 1,
@@ -497,6 +507,39 @@ fun InteractiveMapScreen(
                             tint = MapPointColors.InkSecondary,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+            }
+
+            if (game.subRegions.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(game.subRegions, key = { it.name }) { region ->
+                        val active = filterState.lastUrl.contains(region.name, ignoreCase = true) ||
+                            (filterState.lastUrl.isBlank() && region == game.subRegions.first())
+                        Surface(
+                            onClick = {
+                                onUpdateFilter { it.copy(lastUrl = region.url) }
+                                webViewRef?.loadUrl(region.url)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) game.accentColor else MapPointColors.Obsidian.copy(alpha = 0.88f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) game.accentColor else MapPointColors.BorderStrong
+                            )
+                        ) {
+                            Text(
+                                text = region.name,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) Color(0xFF140D05) else MapPointColors.InkPrimary
+                            )
+                        }
                     }
                 }
             }
@@ -714,10 +757,37 @@ fun MapFilterPanel(
                 }
             }
 
-            // Prominent Show All / Hide All Controls
+            // Progress Tracker Card
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MapPointColors.SurfaceElevated,
+                border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Markers Found (Saved)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MapPointColors.InkPrimary
+                    )
+                    Text(
+                        text = "${filterState.foundCount} Found",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MapPointColors.SuccessGreen
+                    )
+                }
+            }
+
+            // Prominent Show All / Hide All / Hide Found Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     onClick = { onUpdateFilter { it.showAll() } },
@@ -730,7 +800,7 @@ fun MapFilterPanel(
                     )
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -738,12 +808,12 @@ fun MapFilterPanel(
                             imageVector = Icons.Rounded.Visibility,
                             contentDescription = null,
                             tint = if (allShown) Color(0xFF140E04) else MapPointColors.InkPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Show All",
-                            style = MaterialTheme.typography.labelLarge,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (allShown) Color(0xFF140E04) else MapPointColors.InkPrimary
                         )
@@ -761,7 +831,7 @@ fun MapFilterPanel(
                     )
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -769,14 +839,45 @@ fun MapFilterPanel(
                             imageVector = Icons.Rounded.VisibilityOff,
                             contentDescription = null,
                             tint = if (allHidden) Color(0xFF140E04) else MapPointColors.InkPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "Hide All",
-                            style = MaterialTheme.typography.labelLarge,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (allHidden) Color(0xFF140E04) else MapPointColors.InkPrimary
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = { onUpdateFilter { it.copy(hideFound = !it.hideFound) } },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (filterState.hideFound) MapPointColors.SuccessGreen.copy(alpha = 0.18f) else MapPointColors.SurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.BorderStrong
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.InkPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Hide Found",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.InkPrimary
                         )
                     }
                 }
@@ -898,8 +999,9 @@ fun MapFilterPanel(
                         val isHighlighted = filterState.isItemVisible(cat.label)
                         CategoryToggleRow(
                             label = cat.label,
+                            iconKey = cat.iconKey,
                             selected = isHighlighted,
-                            accentColor = game.accentColor,
+                            accentColor = cat.color,
                             onToggle = {
                                 onUpdateFilter { it.toggleItem(cat.label) }
                             },
@@ -929,6 +1031,7 @@ fun MapFilterPanel(
                         val isHighlighted = filterState.isItemVisible(liveName)
                         CategoryToggleRow(
                             label = liveName,
+                            iconKey = "collectible",
                             selected = isHighlighted,
                             accentColor = game.accentColor,
                             onToggle = {
@@ -1038,32 +1141,33 @@ private fun CategoryGroupHeaderRow(
 @Composable
 private fun CategoryToggleRow(
     label: String,
+    iconKey: String,
     selected: Boolean,
     accentColor: Color,
     onToggle: () -> Unit,
     onSoloOnly: () -> Unit
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated.copy(alpha = 0.55f),
+        targetValue = if (selected) accentColor.copy(alpha = 0.14f) else MapPointColors.SurfaceElevated.copy(alpha = 0.45f),
         animationSpec = tween(180),
         label = "itemBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.80f) else MapPointColors.BorderSubtle,
+        targetValue = if (selected) accentColor.copy(alpha = 0.65f) else MapPointColors.BorderSubtle,
         animationSpec = tween(180),
         label = "itemBorder"
     )
-    val checkScale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.78f,
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.86f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "checkScale"
+        label = "iconScale"
     )
     Surface(
         onClick = onToggle,
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(10.dp),
         color = bgColor,
         border = BorderStroke(
             width = 1.dp,
@@ -1073,7 +1177,7 @@ private fun CategoryToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1084,30 +1188,31 @@ private fun CategoryToggleRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
-                        .scale(checkScale)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (selected) accentColor else MapPointColors.SurfaceInteractive)
+                        .size(26.dp)
+                        .scale(iconScale)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(
+                            if (selected) accentColor.copy(alpha = 0.22f) else MapPointColors.SurfaceInteractive
+                        )
                         .border(
                             1.dp,
-                            if (selected) accentColor else MapPointColors.BorderStrong,
-                            RoundedCornerShape(6.dp)
+                            if (selected) accentColor.copy(alpha = 0.7f) else MapPointColors.BorderSubtle,
+                            RoundedCornerShape(7.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = Color(0xFF140E04),
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = CategoryIcons.resolve(iconKey),
+                        contentDescription = null,
+                        tint = if (selected) accentColor else MapPointColors.InkMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
                     color = if (selected) MapPointColors.InkPrimary else MapPointColors.InkMuted,
+                    textDecoration = if (selected) TextDecoration.None else TextDecoration.LineThrough,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

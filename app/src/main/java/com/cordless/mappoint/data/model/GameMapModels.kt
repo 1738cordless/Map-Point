@@ -5,10 +5,17 @@ import androidx.compose.ui.graphics.Color
 import com.cordless.mappoint.R
 import kotlinx.serialization.Serializable
 
+data class MapSubRegion(
+    val name: String,
+    val url: String
+)
+
 data class MapCategoryPreset(
     val id: String,
     val label: String,
     val group: String,
+    val iconKey: String,
+    val color: Color,
     val matchTerms: List<String>
 )
 
@@ -25,7 +32,7 @@ data class GameMapEntry(
     @DrawableRes val keyArtRes: Int,
     @DrawableRes val logoRes: Int,
     @DrawableRes val mapPreviewRes: Int,
-    val logoHasLightText: Boolean = true,
+    val subRegions: List<MapSubRegion> = emptyList(),
     val categories: List<MapCategoryPreset>
 )
 
@@ -41,6 +48,7 @@ data class SavedGameFilterState(
     val disabledItems: List<String> = emptyList(),
     val searchQuery: String = "",
     val hideFound: Boolean = false,
+    val foundMarkers: List<String> = emptyList(),
     val lastUrl: String = "",
     val lastOpenedEpochMs: Long = 0L
 ) {
@@ -49,6 +57,9 @@ data class SavedGameFilterState(
 
     val hasActiveFilter: Boolean
         get() = isHideAllBase || disabledItems.isNotEmpty() || searchQuery.isNotBlank() || hideFound
+
+    val foundCount: Int
+        get() = foundMarkers.size
 
     fun isItemVisible(label: String): Boolean {
         return if (isHideAllBase) {
@@ -81,7 +92,6 @@ data class SavedGameFilterState(
     fun toggleGroup(itemLabels: List<String>): SavedGameFilterState {
         val anyVisible = itemLabels.any { isItemVisible(it) }
         return if (anyVisible) {
-            // Hide every item in this category group
             if (isHideAllBase) {
                 copy(
                     enabledItems = enabledItems.filterNot { existing ->
@@ -98,7 +108,6 @@ data class SavedGameFilterState(
                 copy(disabledItems = merged)
             }
         } else {
-            // Show/highlight every item in this category group
             if (isHideAllBase) {
                 val merged = enabledItems.toMutableList()
                 for (lbl in itemLabels) {
@@ -115,6 +124,17 @@ data class SavedGameFilterState(
                 )
             }
         }
+    }
+
+    fun setMarkerFound(markerKey: String, isFound: Boolean): SavedGameFilterState {
+        val trimmed = markerKey.trim()
+        if (trimmed.isEmpty()) return this
+        val next = if (isFound) {
+            if (foundMarkers.any { it.equals(trimmed, ignoreCase = true) }) foundMarkers else foundMarkers + trimmed
+        } else {
+            foundMarkers.filterNot { it.equals(trimmed, ignoreCase = true) }
+        }
+        return copy(foundMarkers = next)
     }
 
     fun hideAll(): SavedGameFilterState = copy(
@@ -164,18 +184,52 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_gta6,
             mapPreviewRes = R.drawable.map_preview_gta6,
             categories = listOf(
-                MapCategoryPreset("banks", "Banks", "Economy & Heists", listOf("bank", "banks", "vault")),
-                MapCategoryPreset("atms", "ATMs & Safes", "Economy & Heists", listOf("atm", "safe", "cash")),
-                MapCategoryPreset("shops", "Shops & Stores", "Economy & Heists", listOf("shop", "store", "clothing", "convenience")),
-                MapCategoryPreset("ammunation", "Gun Stores", "Economy & Heists", listOf("gun", "ammunation", "weapon shop")),
-                MapCategoryPreset("collectibles", "Collectibles", "Exploration", listOf("collectible", "letter", "scrap", "figure", "card")),
-                MapCategoryPreset("stunt-jumps", "Stunt Jumps", "Exploration", listOf("stunt", "jump", "ramp")),
-                MapCategoryPreset("viewpoints", "Landmarks & Sightseeing", "Exploration", listOf("landmark", "viewpoint", "poi")),
-                MapCategoryPreset("vehicles", "Unique Vehicles", "Vehicles & Travel", listOf("vehicle", "car", "supercar")),
-                MapCategoryPreset("aircraft", "Boats & Aircraft", "Vehicles & Travel", listOf("boat", "helicopter", "aircraft", "heli")),
-                MapCategoryPreset("safehouses", "Safehouses & Garages", "Locations", listOf("safehouse", "property", "garage", "hideout")),
-                MapCategoryPreset("activities", "Side Activities", "Combat & Activities", listOf("activity", "mission", "stranger", "event", "race")),
-                MapCategoryPreset("weapons", "Weapons & Stashes", "Combat & Activities", listOf("weapon", "armor", "ammo", "stash"))
+                MapCategoryPreset("banks", "Banks", "Economy & Heists", "bank", Color(0xFF4ADE80), listOf("bank", "banks", "vault")),
+                MapCategoryPreset("atms", "ATMs & Safes", "Economy & Heists", "atm", Color(0xFF34D399), listOf("atm", "safe", "cash")),
+                MapCategoryPreset("shops", "Shops & Stores", "Economy & Heists", "shop", Color(0xFF60A5FA), listOf("shop", "store", "clothing", "convenience")),
+                MapCategoryPreset("ammunation", "Gun Stores", "Economy & Heists", "gun", Color(0xFFF87171), listOf("gun", "ammunation", "weapon shop")),
+                MapCategoryPreset("collectibles", "Collectibles", "Exploration", "collectible", Color(0xFFFBBF24), listOf("collectible", "letter", "scrap", "figure", "card")),
+                MapCategoryPreset("stunt-jumps", "Stunt Jumps", "Exploration", "jump", Color(0xFFFB923C), listOf("stunt", "jump", "ramp")),
+                MapCategoryPreset("viewpoints", "Landmarks", "Exploration", "landmark", Color(0xFFA78BFA), listOf("landmark", "viewpoint", "poi")),
+                MapCategoryPreset("vehicles", "Unique Vehicles", "Vehicles & Travel", "vehicle", Color(0xFF38BDF8), listOf("vehicle", "car", "supercar")),
+                MapCategoryPreset("aircraft", "Boats & Aircraft", "Vehicles & Travel", "aircraft", Color(0xFF22D3EE), listOf("boat", "helicopter", "aircraft", "heli")),
+                MapCategoryPreset("safehouses", "Safehouses", "Locations & Combat", "safehouse", Color(0xFFF472B6), listOf("safehouse", "property", "garage", "hideout")),
+                MapCategoryPreset("activities", "Side Activities", "Locations & Combat", "activity", Color(0xFFFACC15), listOf("activity", "mission", "stranger", "event", "race")),
+                MapCategoryPreset("weapons", "Weapons & Stashes", "Locations & Combat", "gun", Color(0xFFEF4444), listOf("weapon", "armor", "ammo", "stash"))
+            )
+        ),
+        GameMapEntry(
+            id = "borderlands-3",
+            title = "Borderlands 3",
+            subtitle = "Pandora, Promethea, Eden-6 & Vaults",
+            regionName = "Pandora & Galaxy",
+            studio = "Gearbox Software",
+            releaseYear = "2019",
+            mapGenieUrl = "https://mapgenie.io/borderlands-3/maps/pandora",
+            mapGenieSlug = "borderlands-3",
+            accentColor = Color(0xFFF5C42F),
+            keyArtRes = R.drawable.art_borderlands_3,
+            logoRes = R.drawable.logo_borderlands_3,
+            mapPreviewRes = R.drawable.map_preview_borderlands_3,
+            subRegions = listOf(
+                MapSubRegion("Pandora", "https://mapgenie.io/borderlands-3/maps/pandora"),
+                MapSubRegion("Promethea", "https://mapgenie.io/borderlands-3/maps/promethea"),
+                MapSubRegion("Athenas", "https://mapgenie.io/borderlands-3/maps/athenas"),
+                MapSubRegion("Eden-6", "https://mapgenie.io/borderlands-3/maps/eden-6"),
+                MapSubRegion("Nekrotafeyo", "https://mapgenie.io/borderlands-3/maps/nekrotafeyo")
+            ),
+            categories = listOf(
+                MapCategoryPreset("typhon-logs", "Typhon Logs", "Collectibles", "vault", Color(0xFFF5C42F), listOf("typhon log", "typhon")),
+                MapCategoryPreset("typhon-drops", "Typhon Dead Drops", "Collectibles", "chest", Color(0xFFFB923C), listOf("dead drop", "typhon dead")),
+                MapCategoryPreset("eridian", "Eridian Writings", "Collectibles", "shrine", Color(0xFFA855F7), listOf("eridian", "writing", "slab")),
+                MapCategoryPreset("echo-logs", "ECHO Logs", "Collectibles", "phone", Color(0xFF38BDF8), listOf("echo", "echo log")),
+                MapCategoryPreset("crimson-radio", "Crimson Radio", "Crew Challenges", "radio", Color(0xFFEF4444), listOf("crimson radio", "radio")),
+                MapCategoryPreset("claptraps", "Dead Claptraps", "Crew Challenges", "npc", Color(0xFFFACC15), listOf("claptrap", "dead claptrap")),
+                MapCategoryPreset("hunts", "Legendary Hunts", "Crew Challenges", "boss", Color(0xFFF97316), listOf("legendary hunt", "hammerlock", "target")),
+                MapCategoryPreset("hijack", "Hijack Targets", "Crew Challenges", "vehicle", Color(0xFF22D3EE), listOf("hijack", "ellie")),
+                MapCategoryPreset("red-chests", "Red Chests", "Loot & Combat", "chest", Color(0xFFF43F5E), listOf("red chest", "chest")),
+                MapCategoryPreset("bl3-bosses", "Bosses", "Loot & Combat", "boss", Color(0xFFDC2626), listOf("boss", "named enemy")),
+                MapCategoryPreset("bl3-ft", "Fast Travel", "Loot & Combat", "fasttravel", Color(0xFF4ADE80), listOf("fast travel", "station"))
             )
         ),
         GameMapEntry(
@@ -192,15 +246,14 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_sunset_overdrive,
             mapPreviewRes = R.drawable.map_preview_sunset_overdrive,
             categories = listOf(
-                MapCategoryPreset("toilet-paper", "Toilet Paper", "Collectibles", listOf("toilet paper", "tp")),
-                MapCategoryPreset("shoes", "Shoes", "Collectibles", listOf("shoe", "shoes")),
-                MapCategoryPreset("cameras", "Security Cameras", "Collectibles", listOf("camera", "security")),
-                MapCategoryPreset("balloons", "Fizzie Balloons", "Collectibles", listOf("balloon", "fizzie")),
-                MapCategoryPreset("overcharge", "Overcharge Signs", "Collectibles", listOf("overcharge", "sign")),
-                MapCategoryPreset("phones", "Smartphones", "Collectibles", listOf("phone", "smartphone")),
-                MapCategoryPreset("vats", "Chaos & Vats", "Activities", listOf("vat", "challenge", "chaos")),
-                MapCategoryPreset("challenges", "Traversal Challenges", "Activities", listOf("traversal", "buck", "challenge")),
-                MapCategoryPreset("fast-travel", "Fast Travel & Bases", "Locations", listOf("fast travel", "base", "fort"))
+                MapCategoryPreset("toilet-paper", "Toilet Paper", "Collectibles", "collectible", Color(0xFFF8FAFC), listOf("toilet paper", "tp")),
+                MapCategoryPreset("shoes", "Shoes", "Collectibles", "collectible", Color(0xFF38BDF8), listOf("shoe", "shoes")),
+                MapCategoryPreset("cameras", "Security Cameras", "Collectibles", "camera", Color(0xFFF87171), listOf("camera", "security")),
+                MapCategoryPreset("balloons", "Fizzie Balloons", "Collectibles", "landmark", Color(0xFFFF7A1A), listOf("balloon", "fizzie")),
+                MapCategoryPreset("overcharge", "Overcharge Signs", "Collectibles", "activity", Color(0xFFFACC15), listOf("overcharge", "sign")),
+                MapCategoryPreset("phones", "Smartphones", "Collectibles", "phone", Color(0xFFA78BFA), listOf("phone", "smartphone")),
+                MapCategoryPreset("vats", "Chaos & Vats", "Activities & Bases", "activity", Color(0xFFFB923C), listOf("vat", "challenge", "chaos")),
+                MapCategoryPreset("fast-travel", "Fast Travel", "Activities & Bases", "fasttravel", Color(0xFF4ADE80), listOf("fast travel", "base", "fort"))
             )
         ),
         GameMapEntry(
@@ -217,13 +270,13 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_minecraft_dungeons_2,
             mapPreviewRes = R.drawable.map_preview_minecraft_dungeons_2,
             categories = listOf(
-                MapCategoryPreset("chests", "Chests & Loot", "Loot & Gear", listOf("chest", "obsidian", "gold", "loot")),
-                MapCategoryPreset("runes", "Runes & Artifacts", "Loot & Gear", listOf("rune", "artifact", "relic", "scroll")),
-                MapCategoryPreset("dungeons", "Dungeons & Trials", "Locations", listOf("dungeon", "trial", "crypt", "cave")),
-                MapCategoryPreset("waypoints", "Waypoints & Camps", "Locations", listOf("waypoint", "camp", "fast travel")),
-                MapCategoryPreset("rifts", "Rifts & Portals", "Exploration", listOf("rift", "portal", "secret")),
-                MapCategoryPreset("bosses", "Bosses & Champions", "Combat", listOf("boss", "mini-boss", "champion")),
-                MapCategoryPreset("merchants", "Merchants & Blacksmiths", "Services", listOf("merchant", "blacksmith", "trader", "vendor"))
+                MapCategoryPreset("chests", "Chests & Loot", "Loot & Gear", "chest", Color(0xFFF2C14E), listOf("chest", "obsidian", "gold", "loot")),
+                MapCategoryPreset("runes", "Runes & Artifacts", "Loot & Gear", "shrine", Color(0xFFA855F7), listOf("rune", "artifact", "relic", "scroll")),
+                MapCategoryPreset("dungeons", "Dungeons & Trials", "Locations & Combat", "dungeon", Color(0xFF38BDF8), listOf("dungeon", "trial", "crypt", "cave")),
+                MapCategoryPreset("rifts", "Rifts & Portals", "Locations & Combat", "vault", Color(0xFFC084FC), listOf("rift", "portal", "secret")),
+                MapCategoryPreset("bosses", "Bosses", "Locations & Combat", "boss", Color(0xFFEF4444), listOf("boss", "mini-boss", "champion")),
+                MapCategoryPreset("merchants", "Merchants", "Locations & Combat", "npc", Color(0xFF4ADE80), listOf("merchant", "blacksmith", "trader", "vendor")),
+                MapCategoryPreset("waypoints", "Waypoints", "Locations & Combat", "fasttravel", Color(0xFF22D3EE), listOf("waypoint", "camp", "fast travel"))
             )
         ),
         GameMapEntry(
@@ -240,13 +293,13 @@ object CuratedGameCatalog {
             logoRes = R.drawable.logo_mortal_shell_2,
             mapPreviewRes = R.drawable.map_preview_mortal_shell_2,
             categories = listOf(
-                MapCategoryPreset("shells", "Shells", "Builds & Gear", listOf("shell", "shells")),
-                MapCategoryPreset("weapons", "Weapons & Upgrades", "Builds & Gear", listOf("weapon", "anvil", "acid", "upgrade")),
-                MapCategoryPreset("items", "Permanent Pickups", "Builds & Gear", listOf("pickup", "item", "etching", "tar", "glimpse")),
-                MapCategoryPreset("bosses", "Bosses", "Combat", listOf("boss", "grisha", "mini-boss")),
-                MapCategoryPreset("dungeons", "Dungeons & Sanctums", "Locations", listOf("dungeon", "sanctum", "temple", "crypt")),
-                MapCategoryPreset("shrines", "Shrines & Checkpoints", "Locations", listOf("shrine", "checkpoint", "bonfire")),
-                MapCategoryPreset("npcs", "NPCs & Merchants", "Services", listOf("npc", "merchant", "sester", "vlas"))
+                MapCategoryPreset("shells", "Shells", "Builds & Gear", "npc", Color(0xFFE2E8F0), listOf("shell", "shells")),
+                MapCategoryPreset("weapons", "Weapons & Upgrades", "Builds & Gear", "gun", Color(0xFFF59E0B), listOf("weapon", "anvil", "acid", "upgrade")),
+                MapCategoryPreset("items", "Permanent Pickups", "Builds & Gear", "collectible", Color(0xFF38BDF8), listOf("pickup", "item", "etching", "tar", "glimpse")),
+                MapCategoryPreset("bosses", "Bosses", "Combat & World", "boss", Color(0xFFEF4444), listOf("boss", "grisha", "mini-boss")),
+                MapCategoryPreset("dungeons", "Dungeons & Sanctums", "Combat & World", "dungeon", Color(0xFFA855F7), listOf("dungeon", "sanctum", "temple", "crypt")),
+                MapCategoryPreset("shrines", "Shrines", "Combat & World", "shrine", Color(0xFFFB923C), listOf("shrine", "checkpoint", "bonfire")),
+                MapCategoryPreset("npcs", "NPCs & Merchants", "Combat & World", "npc", Color(0xFF4ADE80), listOf("npc", "merchant", "sester", "vlas"))
             )
         )
     )

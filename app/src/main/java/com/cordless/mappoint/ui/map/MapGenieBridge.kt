@@ -8,8 +8,9 @@ import org.json.JSONObject
  * JavaScript bridge injected into the MapGenie WebView to:
  * 1. Apply clean native styling (hiding promotional banners/clutter while keeping the map full-bleed).
  * 2. Discover live categories from the interactive map and report them to Android.
- * 3. Apply and restore persisted user filters (Hide All, Show All, category toggles, and individual highlights).
- * 4. Enable smooth gamepad panning, zooming, and crosshair pin selection.
+ * 3. Apply and restore persisted user filters (Show All, Hide All, category toggles, individual highlights).
+ * 4. Capture and persist "Found" marker toggles locally in DataStore across relaunches for every game.
+ * 5. Enable smooth gamepad panning, zooming, and crosshair pin selection.
  */
 object MapGenieBridge {
 
@@ -28,7 +29,7 @@ object MapGenieBridge {
                     display: none !important;
                 }
                 body, html {
-                    background-color: #090B10 !important;
+                    background-color: #080A0F !important;
                     overscroll-behavior: none !important;
                 }
             `;
@@ -48,6 +49,32 @@ object MapGenieBridge {
                 }
                 return [];
             }
+
+            // Capture "Found" checkbox / button toggles inside MapGenie popups and persist to Android DataStore
+            document.addEventListener('click', function(ev) {
+                try {
+                    const target = ev.target;
+                    if (!target) return;
+                    const foundCtrl = target.closest('.found-checkbox, [class*="found"], input[type="checkbox"]');
+                    if (!foundCtrl) return;
+                    const popup = target.closest('.mapboxgl-popup, .maplibregl-popup, .leaflet-popup, .popup-content, .location-popup');
+                    if (!popup) return;
+                    setTimeout(() => {
+                        const titleEl = popup.querySelector('h1, h2, h3, h4, .title, .location-title, a');
+                        const title = (titleEl?.textContent || '').trim();
+                        if (!title) return;
+                        const cb = popup.querySelector('input[type="checkbox"]');
+                        const isFound = cb ? !!cb.checked : (
+                            foundCtrl.classList.contains('found') ||
+                            foundCtrl.classList.contains('active') ||
+                            foundCtrl.getAttribute('aria-pressed') === 'true'
+                        );
+                        if (window.$JS_INTERFACE_NAME) {
+                            window.$JS_INTERFACE_NAME.onMarkerFoundToggled(title, isFound);
+                        }
+                    }, 120);
+                } catch (e) {}
+            }, true);
 
             window.__mapPointExtractCategories = function() {
                 const names = new Set();
@@ -88,7 +115,6 @@ object MapGenieBridge {
                     const searchQuery = (cfg.searchQuery || '').trim();
                     const hideFound = !!cfg.hideFound;
 
-                    // 1. Apply search input if present
                     const searchInput = document.querySelector('input[type="search"], input[placeholder*="Search" i], .search-input input');
                     if (searchInput && searchInput.value !== searchQuery) {
                         const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
@@ -101,7 +127,6 @@ object MapGenieBridge {
                         searchInput.dispatchEvent(new Event('change', { bubbles: true }));
                     }
 
-                    // 2. Apply Hide All / Show All + Category/Item visibility
                     const buttons = Array.from(document.querySelectorAll('button, a, .btn, [role="button"]'));
                     const hideAllBtn = buttons.find(b => /hide all/i.test((b.textContent || '').trim()));
                     const showAllBtn = buttons.find(b => /show all/i.test((b.textContent || '').trim()));
@@ -146,7 +171,6 @@ object MapGenieBridge {
                         }
                     }
 
-                    // 3. Apply Hide Found toggle if available
                     const hideFoundToggle = buttons.find(b => /hide found/i.test((b.textContent || '').trim()));
                     if (hideFoundToggle) {
                         const currentlyActive = hideFoundToggle.classList.contains('active') ||
@@ -229,6 +253,7 @@ object MapGenieBridge {
             put("disabledTerms", JSONArray(disabledMatchTerms))
             put("searchQuery", state.searchQuery)
             put("hideFound", state.hideFound)
+            put("foundMarkers", JSONArray(state.foundMarkers))
         }
         return "window.__mapPointApplyFilter && window.__mapPointApplyFilter(${JSONObject.quote(payload.toString())});"
     }

@@ -1,0 +1,1805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Map Point — Desktop &amp; Handheld Preview (v0.3)</title>
+<style>
+  :root {
+    --obsidian: #080A0F;
+    --surface-1: #0F131C;
+    --surface-2: #151B27;
+    --surface-3: #1C2434;
+    --border-1: rgba(255, 255, 255, 0.07);
+    --border-2: rgba(255, 255, 255, 0.14);
+    --ink-1: #F5F7FB;
+    --ink-2: #9AA6BE;
+    --ink-3: #63708A;
+    --amber: #E8A838;
+    --green: #34C77B;
+    --accent: #F47B6A;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    height: 100%;
+    background: #04060A;
+    color: var(--ink-1);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  svg.ic {
+    width: 16px; height: 16px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+  svg.ic-sm { width: 13px; height: 13px; }
+  svg.ic-lg { width: 19px; height: 19px; }
+
+  /* Studio Top Bar */
+  .studio-bar {
+    height: 44px;
+    background: #0B0F17;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    font-size: 12px;
+    color: var(--ink-2);
+    z-index: 100;
+    position: relative;
+  }
+  .studio-left { display: flex; align-items: center; gap: 10px; }
+  .studio-pill {
+    background: rgba(232,168,56,0.14);
+    border: 1px solid rgba(232,168,56,0.38);
+    color: var(--amber);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    font-size: 10px;
+  }
+  .device-switcher {
+    display: flex; gap: 4px;
+    background: #06080D;
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--border-1);
+  }
+  .device-btn {
+    background: transparent; border: none;
+    color: var(--ink-2);
+    padding: 5px 11px; border-radius: 6px;
+    cursor: pointer; font-size: 11px; font-weight: 600;
+    transition: all 180ms ease;
+  }
+  .device-btn:hover { color: var(--ink-1); }
+  .device-btn.active {
+    background: var(--surface-3);
+    color: var(--ink-1);
+  }
+  .gamepad-status { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+  .gp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); transition: all 240ms ease; }
+  .gp-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  /* Stage */
+  .stage {
+    height: calc(100vh - 44px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px;
+    background: radial-gradient(circle at 50% 0%, #0E1524 0%, #04060A 72%);
+  }
+
+  .device-frame {
+    position: relative;
+    background: var(--obsidian);
+    overflow: hidden;
+    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 320ms ease;
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .device-frame.handheld {
+    width: min(1080px, 95vw);
+    height: min(608px, calc(100vh - 76px));
+    border-radius: 26px;
+    border: 7px solid #141925;
+  }
+  .device-frame.phone {
+    width: 396px;
+    height: min(830px, calc(100vh - 72px));
+    border-radius: 34px;
+    border: 7px solid #141925;
+  }
+  .device-frame.desktop {
+    width: 100%; height: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--border-1);
+  }
+
+  .app {
+    width: 100%; height: 100%;
+    position: relative;
+    background: var(--obsidian);
+    overflow: hidden;
+  }
+
+  .ambient-glow {
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 340px;
+    pointer-events: none;
+    transition: background 550ms ease;
+    z-index: 0;
+  }
+
+  /* Screens */
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+                transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 1;
+  }
+  .screen.hidden {
+    opacity: 0; transform: scale(0.965);
+    pointer-events: none;
+  }
+
+  /* Hub Top Bar */
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 13px 20px;
+    z-index: 3;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(255,255,255,0.01));
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    display: grid; place-items: center;
+    color: var(--accent);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+    transition: border-color 400ms ease, color 400ms ease;
+  }
+  .brand-title { font-size: 14px; font-weight: 800; letter-spacing: 2px; }
+  .brand-sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border-1);
+    color: var(--ink-2);
+    cursor: pointer; display: grid; place-items: center;
+    transition: all 180ms ease;
+  }
+  .icon-btn:hover { background: var(--surface-3); color: var(--ink-1); border-color: var(--border-2); }
+
+  .version-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 11px; border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-1);
+    color: var(--ink-2);
+    font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 180ms ease;
+  }
+  .version-pill:hover { border-color: var(--amber); color: var(--amber); }
+
+  /* Collapsible Search */
+  .search-wrap {
+    padding: 0 20px 10px;
+    overflow: hidden; max-height: 58px;
+    transition: max-height 240ms ease, opacity 200ms ease, padding 200ms ease;
+  }
+  .search-wrap.collapsed { max-height: 0; opacity: 0; padding-bottom: 0; }
+  .search-box {
+    position: relative; display: flex; align-items: center;
+  }
+  .search-box svg.ic {
+    position: absolute; left: 12px; color: var(--ink-3); pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    padding: 9px 12px 9px 36px;
+    border-radius: 10px;
+    background: var(--surface-1);
+    border: 1px solid var(--border-2);
+    color: var(--ink-1);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 180ms ease;
+  }
+  .search-input:focus { border-color: var(--accent); }
+
+  /* Hub Content */
+  .hub-scroll {
+    flex: 1; overflow-y: auto;
+    padding: 2px 20px 66px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .hub-scroll::-webkit-scrollbar { width: 5px; }
+  .hub-scroll::-webkit-scrollbar-thumb { background: #222A3C; border-radius: 5px; }
+
+  /* Spotlight Hero */
+  .hero {
+    position: relative;
+    height: 252px; min-height: 252px;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.12);
+    cursor: pointer;
+    box-shadow: 0 18px 46px rgba(0,0,0,0.55);
+    transition: border-color 420ms ease;
+  }
+  .hero-art {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    animation: kenBurns 16s ease-in-out infinite alternate;
+    transition: opacity 380ms ease;
+  }
+  @keyframes kenBurns {
+    0% { transform: scale(1.0); }
+    100% { transform: scale(1.055); }
+  }
+  .hero-scrim-v {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(8,10,15,0.18) 0%, rgba(8,10,15,0.52) 48%, rgba(8,10,15,0.97) 100%);
+  }
+  .hero-scrim-h {
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(8,10,15,0.90) 0%, rgba(8,10,15,0.35) 58%, transparent 100%);
+  }
+  .hero-top {
+    position: relative; z-index: 2;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 16px;
+  }
+  .hero-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .glass-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 8px;
+    background: rgba(8,10,15,0.78);
+    border: 1px solid rgba(255,255,255,0.11);
+    backdrop-filter: blur(10px);
+    font-size: 11px; font-weight: 600; color: var(--ink-2);
+  }
+  .glass-pill.accent {
+    border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+    color: var(--ink-1);
+  }
+  .glass-pill.green {
+    border-color: rgba(52,199,123,0.45);
+    color: var(--green);
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+  .hero-bottom {
+    position: absolute; left: 20px; right: 20px; bottom: 18px; z-index: 2;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .hero-logo {
+    height: 46px; max-width: 62%;
+    object-fit: contain; object-position: left center;
+    filter: drop-shadow(0 4px 14px rgba(0,0,0,0.75));
+  }
+  .hero-sub { font-size: 13px; color: var(--ink-2); max-width: 520px; }
+  .hero-actions { display: flex; gap: 10px; margin-top: 4px; align-items: center; }
+
+  .btn-primary {
+    border: none; border-radius: 10px;
+    padding: 9px 16px; font-size: 13px; font-weight: 700;
+    background: var(--accent); color: #120B05;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 32%, transparent);
+    transition: transform 150ms ease, filter 180ms ease;
+  }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+  .btn-outline {
+    border-radius: 10px;
+    padding: 9px 14px; font-size: 12px; font-weight: 600;
+    background: rgba(15,19,28,0.78);
+    border: 1px solid var(--border-2);
+    color: var(--ink-1);
+    backdrop-filter: blur(8px);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: all 160ms ease;
+  }
+  .btn-outline:hover { background: var(--surface-3); border-color: rgba(255,255,255,0.25); }
+
+  /* Sort & Filter Bar on Hub */
+  .hub-controls {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .section-label {
+    font-size: 11px; color: var(--ink-3);
+    letter-spacing: 1.5px; font-weight: 700;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .sort-bar {
+    display: flex; gap: 4px;
+    background: var(--surface-1);
+    padding: 3px; border-radius: 9px;
+    border: 1px solid var(--border-1);
+  }
+  .sort-chip {
+    background: transparent; border: none;
+    color: var(--ink-2);
+    padding: 5px 10px; border-radius: 6px;
+    font-size: 11px; font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: all 180ms ease;
+  }
+  .sort-chip:hover { color: var(--ink-1); }
+  .sort-chip.active {
+    background: var(--surface-3);
+    color: var(--ink-1);
+  }
+
+  /* Game Cards Grid */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  .device-frame.desktop .cards-grid { grid-template-columns: repeat(3, 1fr); }
+  .device-frame.phone .cards-grid { grid-template-columns: 1fr; }
+
+  .game-card {
+    position: relative;
+    aspect-ratio: 16 / 9.4;
+    border-radius: 15px;
+    overflow: hidden;
+    border: 1.5px solid var(--border-1);
+    cursor: pointer;
+    background: var(--surface-1);
+    transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+                border-color 220ms ease,
+                box-shadow 240ms ease;
+  }
+  .game-card:hover, .game-card.focused {
+    transform: translateY(-2px) scale(1.025);
+    border-color: var(--card-accent);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in srgb, var(--card-accent) 60%, transparent);
+    z-index: 3;
+  }
+  .game-card img.art {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    transition: transform 420ms ease;
+  }
+  .game-card:hover img.art { transform: scale(1.04); }
+  .game-card .scrim {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(8,10,15,0.10) 0%, rgba(8,10,15,0.40) 48%, rgba(8,10,15,0.95) 100%);
+  }
+  .card-top {
+    position: absolute; top: 9px; left: 9px; right: 9px; z-index: 2;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .card-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(8,10,15,0.84);
+    border: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(8px);
+    color: var(--ink-1);
+    font-size: 10px; font-weight: 700;
+  }
+  .card-pill.accent { border-color: var(--card-accent); color: var(--card-accent); }
+  .card-pill.green { border-color: rgba(52,199,123,0.5); color: var(--green); }
+
+  .card-bottom {
+    position: absolute; left: 13px; right: 13px; bottom: 11px; z-index: 2;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .card-logo {
+    height: 30px; max-width: 68%;
+    object-fit: contain; object-position: left center;
+    filter: drop-shadow(0 2px 8px rgba(0,0,0,0.85));
+  }
+  .card-meta {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: var(--ink-2);
+  }
+  .card-progress-track {
+    height: 3px; border-radius: 99px;
+    background: rgba(255,255,255,0.12);
+    overflow: hidden;
+  }
+  .card-progress-fill {
+    height: 100%; border-radius: 99px;
+    background: var(--card-accent);
+    transition: width 300ms ease;
+  }
+
+  /* Controller Footer */
+  .controller-bar {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 15;
+    display: flex; gap: 16px; align-items: center;
+    padding: 7px 14px; border-radius: 11px;
+    background: rgba(15, 19, 28, 0.92);
+    border: 1px solid var(--border-2);
+    backdrop-filter: blur(12px);
+    font-size: 11px; color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .hint { display: inline-flex; align-items: center; gap: 6px; }
+  .glyph {
+    min-width: 20px; height: 20px; padding: 0 5px;
+    border-radius: 6px;
+    background: var(--surface-3);
+    border: 1px solid var(--border-2);
+    color: var(--ink-1);
+    font-size: 10px; font-weight: 800;
+    display: grid; place-items: center;
+  }
+
+  /* Interactive Map Screen */
+  .map-viewport {
+    position: relative; flex: 1;
+    overflow: hidden; background: #07090E;
+    cursor: grab;
+  }
+  .map-viewport:active { cursor: grabbing; }
+  .map-canvas {
+    position: absolute; left: 50%; top: 50%;
+    transform-origin: center center;
+    transition: transform 70ms linear;
+  }
+  .map-canvas img {
+    display: block; width: 1180px; height: auto;
+    border-radius: 8px;
+    filter: brightness(0.92) contrast(1.04);
+  }
+
+  /* Sleek MapGenie-Style Compact Icon Pins (NO huge intrusive text!) */
+  .map-pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: rgba(11, 15, 23, 0.94);
+    border: 2px solid var(--pin-color, var(--accent));
+    color: var(--pin-color, var(--accent));
+    display: grid; place-items: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72);
+    cursor: pointer;
+    transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease, box-shadow 180ms ease;
+    z-index: 4;
+  }
+  .map-pin:hover, .map-pin.selected {
+    transform: translate(-50%, -50%) scale(1.22);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin-color, var(--accent)) 28%, transparent), 0 6px 18px rgba(0,0,0,0.85);
+    z-index: 12;
+  }
+  .map-pin.found {
+    opacity: 0.42;
+    border-color: var(--green);
+    color: var(--green);
+  }
+  .map-pin.found::after {
+    content: "";
+    position: absolute;
+    right: -3px; bottom: -3px;
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    background: var(--green);
+    border: 2px solid #080A0F;
+  }
+  .map-pin.hidden-pin {
+    opacity: 0; pointer-events: none;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  .pin-tooltip {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 50%; transform: translateX(-50%);
+    padding: 4px 8px; border-radius: 6px;
+    background: rgba(8, 10, 15, 0.95);
+    border: 1px solid var(--border-2);
+    color: var(--ink-1);
+    font-size: 11px; font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+  .map-pin:hover .pin-tooltip { opacity: 1; }
+
+  /* Marker Inspector Popover (Click any icon -> Mark Found + Notes) */
+  .marker-inspector {
+    position: absolute;
+    left: 16px; bottom: 54px;
+    width: min(330px, calc(100% - 32px));
+    z-index: 25;
+    background: rgba(15, 19, 28, 0.96);
+    border: 1px solid var(--border-2);
+    border-radius: 16px;
+    padding: 15px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 18px 46px rgba(0,0,0,0.72);
+    display: flex; flex-direction: column; gap: 11px;
+    transform: translateY(16px);
+    opacity: 0; pointer-events: none;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  }
+  .marker-inspector.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .insp-head { display: flex; align-items: center; gap: 10px; }
+  .insp-icon {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, var(--insp-color, var(--accent)) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--insp-color, var(--accent)) 55%, transparent);
+    color: var(--insp-color, var(--accent));
+  }
+  .insp-note {
+    width: 100%;
+    padding: 8px 10px; border-radius: 9px;
+    background: var(--obsidian);
+    border: 1px solid var(--border-1);
+    color: var(--ink-1);
+    font-size: 12px; font-family: inherit;
+    outline: none;
+  }
+  .insp-note:focus { border-color: var(--accent); }
+  .found-toggle-btn {
+    width: 100%;
+    padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--border-2);
+    background: var(--surface-2);
+    color: var(--ink-1);
+    font-size: 12px; font-weight: 700;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    transition: all 180ms ease;
+  }
+  .found-toggle-btn.is-found {
+    background: rgba(52,199,123,0.18);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  /* Map Top HUD */
+  .map-hud {
+    position: absolute; top: 12px; left: 12px; right: 12px; z-index: 20;
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px; border-radius: 14px;
+    background: rgba(11, 15, 23, 0.90);
+    border: 1px solid var(--border-2);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .hud-logo { height: 24px; max-width: 96px; object-fit: contain; }
+  .hud-info { flex: 1; min-width: 0; }
+  .hud-region { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .hud-sub { font-size: 11px; color: var(--accent); margin-top: 1px; }
+
+  .planet-select {
+    background: var(--surface-2);
+    border: 1px solid var(--border-2);
+    color: var(--ink-1);
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 11px; font-weight: 600;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .zoom-stack {
+    position: absolute; right: 14px; bottom: 54px; z-index: 15;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .zoom-btn {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: rgba(11,15,23,0.92);
+    border: 1px solid var(--border-2);
+    color: var(--ink-1);
+    display: grid; place-items: center;
+    cursor: pointer;
+  }
+  .zoom-btn:hover { background: var(--surface-3); }
+
+  /* MapGenie-Inspired Filter Sidebar */
+  .drawer-scrim {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(4, 6, 10, 0.62);
+    opacity: 0; pointer-events: none;
+    transition: opacity 220ms ease;
+  }
+  .drawer-scrim.open { opacity: 1; pointer-events: auto; }
+
+  .filter-drawer {
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: min(390px, 88%);
+    z-index: 35;
+    background: var(--surface-1);
+    border-left: 1px solid var(--border-2);
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 11px;
+    transform: translateX(100%);
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .filter-drawer.open { transform: translateX(0); }
+
+  .progress-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border-1);
+    border-radius: 11px;
+    padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .progress-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+  .progress-bar { height: 6px; border-radius: 99px; background: var(--obsidian); overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--green); border-radius: 99px; transition: width 280ms ease; }
+
+  .segmented-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
+  }
+  .seg-btn {
+    padding: 8px 6px; border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-1);
+    color: var(--ink-2);
+    font-size: 11px; font-weight: 700;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    transition: all 160ms ease;
+  }
+  .seg-btn:hover { color: var(--ink-1); border-color: var(--border-2); }
+  .seg-btn.active { background: var(--accent); border-color: var(--accent); color: #140D05; }
+  .seg-btn.active-green { background: rgba(52,199,123,0.18); border-color: var(--green); color: var(--green); }
+
+  .drawer-list {
+    flex: 1; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 8px;
+    padding-right: 4px;
+  }
+  .drawer-list::-webkit-scrollbar { width: 4px; }
+  .drawer-list::-webkit-scrollbar-thumb { background: #263044; border-radius: 4px; }
+
+  .group-block { display: flex; flex-direction: column; gap: 5px; }
+  .group-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 10px; border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-1);
+    cursor: pointer;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.9px;
+    color: var(--ink-1);
+    transition: all 160ms ease;
+  }
+  .group-header:hover { border-color: var(--border-2); }
+  .group-header.off { background: var(--obsidian); color: var(--ink-3); }
+  .group-header-left { display: flex; align-items: center; gap: 7px; }
+
+  /* MapGenie-style compact 2-col grid of icon + name rows */
+  .cat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .device-frame.phone .cat-grid { grid-template-columns: 1fr; }
+
+  .cat-item {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px;
+    padding: 7px 8px;
+    border-radius: 9px;
+    background: rgba(21, 27, 39, 0.72);
+    border: 1px solid var(--border-1);
+    cursor: pointer;
+    transition: all 160ms ease;
+    min-width: 0;
+  }
+  .cat-item:hover { border-color: var(--border-2); background: var(--surface-3); }
+  .cat-item.on {
+    background: color-mix(in srgb, var(--item-color, var(--accent)) 13%, var(--surface-2));
+    border-color: color-mix(in srgb, var(--item-color, var(--accent)) 55%, transparent);
+  }
+  .cat-item.off { opacity: 0.48; }
+  .cat-item.off .cat-name { text-decoration: line-through; }
+
+  .cat-left {
+    display: flex; align-items: center; gap: 7px;
+    min-width: 0; flex: 1;
+  }
+  .cat-icon-badge {
+    width: 22px; height: 22px; border-radius: 6px;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, var(--item-color, var(--accent)) 18%, transparent);
+    color: var(--item-color, var(--accent));
+    flex-shrink: 0;
+  }
+  .cat-name {
+    font-size: 11.5px; font-weight: 600; color: var(--ink-1);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cat-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .cat-count { font-size: 10px; font-weight: 700; color: var(--ink-3); }
+  .only-mini {
+    padding: 2px 5px; border-radius: 5px;
+    background: rgba(255,255,255,0.06);
+    border: none; color: var(--item-color, var(--accent));
+    font-size: 9px; font-weight: 800;
+    cursor: pointer; opacity: 0.75;
+  }
+  .only-mini:hover { opacity: 1; background: rgba(255,255,255,0.14); }
+
+  /* Updater Modal */
+  .modal-backdrop {
+    position: absolute; inset: 0; z-index: 50;
+    background: rgba(4,6,10,0.74);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 220ms ease;
+  }
+  .modal-backdrop.open { opacity: 1; pointer-events: auto; }
+  .modal-card {
+    width: min(420px, 90%);
+    background: var(--surface-1);
+    border: 1px solid var(--border-2);
+    border-radius: 18px;
+    padding: 20px;
+    display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.8);
+  }
+</style>
+</head>
+<body>
+  <div class="studio-bar">
+    <div class="studio-left">
+      <span class="studio-pill">PREVIEW STUDIO</span>
+      <span>Map Point v0.3 · Live UI, Icons &amp; Marker Sandbox</span>
+    </div>
+    <div class="device-switcher">
+      <button class="device-btn active" data-mode="handheld">Handheld 16:9</button>
+      <button class="device-btn" data-mode="phone">Phone Portrait</button>
+      <button class="device-btn" data-mode="desktop">Full Desktop</button>
+    </div>
+    <div class="gamepad-status">
+      <span class="gp-dot" id="gpDot"></span>
+      <span id="gpLabel">Keyboard / Mouse Ready</span>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="device-frame handheld" id="deviceFrame">
+      <div class="app" id="app">
+        <div class="ambient-glow" id="ambientGlow"></div>
+
+        <!-- HUB SCREEN -->
+        <div class="screen" id="hubScreen">
+          <div class="top-bar">
+            <div class="brand">
+              <div class="brand-mark" id="brandMark"></div>
+              <div>
+                <div class="brand-title">MAP POINT</div>
+                <div class="brand-sub">Curated Interactive Atlas</div>
+              </div>
+            </div>
+            <div class="top-actions">
+              <button class="icon-btn" id="toggleSearchBtn" title="Search"></button>
+              <button class="version-pill" id="openUpdaterBtn"></button>
+            </div>
+          </div>
+
+          <div class="search-wrap collapsed" id="searchWrap">
+            <div class="search-box">
+              <span id="hubSearchIcon"></span>
+              <input class="search-input" id="hubSearch" placeholder="Search games, planets, or studios…" />
+            </div>
+          </div>
+
+          <div class="hub-scroll">
+            <div class="hero" id="heroBanner">
+              <img class="hero-art" id="heroArt" src="" alt="" />
+              <div class="hero-scrim-v"></div>
+              <div class="hero-scrim-h"></div>
+              <div class="hero-top">
+                <div class="hero-badges" id="heroBadges"></div>
+                <button class="icon-btn" id="heroPinBtn" title="Pin Favorite"></button>
+              </div>
+              <div class="hero-bottom">
+                <img class="hero-logo" id="heroLogo" src="" alt="" />
+                <div class="hero-sub" id="heroSub"></div>
+                <div class="hero-actions">
+                  <button class="btn-primary" id="heroOpenBtn"></button>
+                  <button class="btn-outline" id="heroFilterBtn"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="hub-controls">
+              <div class="section-label">
+                <span>CURATED ATLASES</span>
+                <span style="opacity:0.45">·</span>
+                <span id="countLabel" style="letter-spacing:0.3px;font-weight:600;">5 Games</span>
+              </div>
+              <div class="sort-bar" id="sortBar">
+                <button class="sort-chip active" data-sort="curated">Curated</button>
+                <button class="sort-chip" data-sort="progress">Progress</button>
+                <button class="sort-chip" data-sort="az">A–Z</button>
+                <button class="sort-chip" data-sort="pinned">Pinned</button>
+              </div>
+            </div>
+
+            <div class="cards-grid" id="cardsGrid"></div>
+          </div>
+
+          <div class="controller-bar">
+            <span class="hint"><span class="glyph">A</span> Open Map</span>
+            <span class="hint"><span class="glyph">X</span> Filters</span>
+            <span class="hint"><span class="glyph">RB</span> Pin</span>
+            <span class="hint"><span class="glyph">Y</span> Updater</span>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE MAP SCREEN -->
+        <div class="screen hidden" id="mapScreen">
+          <div class="map-hud">
+            <button class="icon-btn" id="mapBackBtn" title="Back to Hub"></button>
+            <img class="hud-logo" id="hudLogo" src="" alt="" />
+            <div class="hud-info">
+              <div class="hud-region">
+                <span id="hudRegion"></span>
+                <select class="planet-select" id="planetSelect" style="display:none;"></select>
+              </div>
+              <div class="hud-sub" id="hudSub"></div>
+            </div>
+            <button class="btn-outline" id="openLiveMapGenieBtn" style="padding:7px 10px;font-size:11px;"></button>
+            <button class="btn-primary" id="mapFiltersBtn" style="padding:7px 12px;font-size:12px;"></button>
+          </div>
+
+          <div class="map-viewport" id="mapViewport">
+            <div class="map-canvas" id="mapCanvas">
+              <img id="mapPreviewImg" src="" alt="Map" draggable="false" />
+              <div id="pinsLayer"></div>
+            </div>
+          </div>
+
+          <!-- Marker Inspector Popover (Click any map pin -> Mark Found + Personal Note) -->
+          <div class="marker-inspector" id="markerInspector">
+            <div class="insp-head">
+              <div class="insp-icon" id="inspIcon"></div>
+              <div style="flex:1;min-width:0;">
+                <div id="inspTitle" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+                <div id="inspMeta" style="font-size:11px;color:var(--ink-2);"></div>
+              </div>
+              <button class="icon-btn" id="closeInspectorBtn" style="width:28px;height:28px;"></button>
+            </div>
+            <div id="inspDesc" style="font-size:12px;color:var(--ink-2);line-height:1.45;"></div>
+            <input class="insp-note" id="inspNote" placeholder="Add a personal note for this marker…" />
+            <button class="found-toggle-btn" id="inspFoundBtn"></button>
+          </div>
+
+          <div class="zoom-stack">
+            <button class="zoom-btn" id="zoomInBtn"></button>
+            <button class="zoom-btn" id="zoomOutBtn"></button>
+          </div>
+
+          <div class="controller-bar">
+            <span class="hint"><span class="glyph">Click / A</span> Inspect &amp; Mark Found</span>
+            <span class="hint"><span class="glyph">X</span> Filters</span>
+            <span class="hint"><span class="glyph">Esc / B</span> Hub</span>
+          </div>
+
+          <div class="drawer-scrim" id="drawerScrim"></div>
+          <div class="filter-drawer" id="filterDrawer">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:17px;font-weight:800;">Map Filters</div>
+                <div id="drawerGameSub" style="font-size:11px;color:var(--ink-2);"></div>
+              </div>
+              <button class="icon-btn" id="closeDrawerBtn"></button>
+            </div>
+
+            <!-- Progress Tracker Card -->
+            <div class="progress-card">
+              <div class="progress-top">
+                <span style="font-weight:700;color:var(--ink-1);">Completion Progress</span>
+                <span id="progressLabel" style="font-weight:700;color:var(--green);">0 / 0 (0%)</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" id="progressFill" style="width:0%"></div>
+              </div>
+            </div>
+
+            <!-- Show All / Hide All / Hide Found -->
+            <div class="segmented-row">
+              <button class="seg-btn" id="showAllBtn"></button>
+              <button class="seg-btn" id="hideAllBtn"></button>
+              <button class="seg-btn" id="hideFoundBtn"></button>
+            </div>
+
+            <div class="search-box">
+              <span id="filterSearchIcon"></span>
+              <input class="search-input" id="filterSearch" placeholder="Search categories or pins…" />
+            </div>
+
+            <div class="drawer-list" id="drawerList"></div>
+
+            <div style="display:flex;gap:8px;">
+              <button class="btn-outline" id="resetFiltersBtn" style="flex:1;justify-content:center;"></button>
+              <button class="btn-primary" id="doneFiltersBtn" style="flex:1;justify-content:center;">Done</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- UPDATER MODAL -->
+        <div class="modal-backdrop" id="updaterModal">
+          <div class="modal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:16px;font-weight:800;">Map Point Updater</div>
+                <div style="font-size:11px;color:var(--ink-2);">Installed v0.3 · 1738cordless/Map-Point</div>
+              </div>
+              <button class="icon-btn" id="closeUpdaterBtn"></button>
+            </div>
+            <div id="updaterBody" style="background:var(--surface-2);padding:14px;border-radius:12px;font-size:12.5px;color:var(--ink-2);line-height:1.5;">
+              Checking GitHub Releases…
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;">
+              <button class="btn-outline" id="recheckUpdateBtn">Check Again</button>
+              <button class="btn-primary" id="closeUpdaterDoneBtn" style="background:var(--amber);">Done</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// Crisp 1.85px stroke SVG UI Icons (zero emojis!)
+const UI = {
+  compass: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+  search: `<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>`,
+  download: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M4 20h16"/></svg>`,
+  map: `<svg class="ic" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>`,
+  sliders: `<svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg>`,
+  bookmark: `<svg class="ic" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`,
+  bookmarkFill: `<svg class="ic" viewBox="0 0 24 24" style="fill:currentColor"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`,
+  arrowLeft: `<svg class="ic" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`,
+  external: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+  x: `<svg class="ic" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  eye: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  eyeOff: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
+  check: `<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`,
+  checkCircle: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 16 9.5"/></svg>`,
+  plus: `<svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  minus: `<svg class="ic" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  reset: `<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
+};
+
+// Crisp Category Marker SVG Icons (used BOTH on map pins AND next to category names in Filter Drawer!)
+const CAT_ICONS = {
+  bank: `<svg class="ic ic-sm" viewBox="0 0 24 24"><polygon points="12 3 3 8 21 8"/><line x1="5" y1="10" x2="5" y2="18"/><line x1="10" y1="10" x2="10" y2="18"/><line x1="14" y1="10" x2="14" y2="18"/><line x1="19" y1="10" x2="19" y2="18"/><line x1="3" y1="20" x2="21" y2="20"/></svg>`,
+  atm: `<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`,
+  shop: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5"/><path d="M4 9v11h16V9"/><line x1="9" y1="20" x2="9" y2="14"/><line x1="15" y1="20" x2="15" y2="14"/></svg>`,
+  gun: `<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>`,
+  collectible: `<svg class="ic ic-sm" viewBox="0 0 24 24"><polygon points="12 2 15 9 22 9.5 16.5 14 18 21 12 17.5 6 21 7.5 14 2 9.5 9 9"/></svg>`,
+  jump: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 19L19 7v12z"/><polyline points="12 4 19 4 19 11"/></svg>`,
+  landmark: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 21V4"/><path d="M4 5h12l-2 4 2 4H4"/></svg>`,
+  vehicle: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/></svg>`,
+  aircraft: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M5 9l7-3 7 3"/><path d="M8 19l4-2 4 2"/></svg>`,
+  safehouse: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>`,
+  activity: `<svg class="ic ic-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10"/></svg>`,
+  chest: `<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg>`,
+  dungeon: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M9 21v-6a3 3 0 0 1 6 0v6"/></svg>`,
+  boss: `<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="9.5" cy="9.5" r="1" fill="currentColor"/><circle cx="14.5" cy="9.5" r="1" fill="currentColor"/><path d="M9 17v4h6v-4"/></svg>`,
+  shrine: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2c3 4 5 7 5 11a5 5 0 0 1-10 0c0-4 2-7 5-11z"/></svg>`,
+  npc: `<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`,
+  vault: `<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.5 17L12 6l4.5 11"/><path d="M9.5 13h5"/></svg>`,
+  radio: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 20v-8"/><circle cx="12" cy="9" r="2"/><path d="M7.5 13.5a6.5 6.5 0 0 1 0-9"/><path d="M16.5 4.5a6.5 6.5 0 0 1 0 9"/></svg>`,
+  camera: `<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2"/><circle cx="12" cy="13" r="3"/></svg>`,
+  phone: `<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="11" y1="18" x2="13" y2="18"/></svg>`,
+  fasttravel: `<svg class="ic ic-sm" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`
+};
+
+const GAMES = [
+  {
+    id: 'gta-6',
+    title: 'Grand Theft Auto VI',
+    subtitle: 'State of Leonida Interactive Atlas',
+    regionName: 'Leonida & Vice City',
+    studio: 'Rockstar Games',
+    releaseYear: '2026',
+    mapGenieUrl: 'https://mapgenie.io/grand-theft-auto-6/maps/leonida',
+    accent: '#F47B6A',
+    keyArt: '/assets/art_gta6.jpg',
+    logo: '/assets/logo_gta6.png',
+    mapPreview: '/assets/map_preview_gta6.jpg',
+    groups: [
+      { title: 'Economy & Heists', items: [
+        { label: 'Banks', icon: 'bank', color: '#4ADE80' },
+        { label: 'ATMs & Safes', icon: 'atm', color: '#34D399' },
+        { label: 'Shops & Stores', icon: 'shop', color: '#60A5FA' },
+        { label: 'Gun Stores', icon: 'gun', color: '#F87171' }
+      ]},
+      { title: 'Exploration', items: [
+        { label: 'Collectibles', icon: 'collectible', color: '#FBBF24' },
+        { label: 'Stunt Jumps', icon: 'jump', color: '#FB923C' },
+        { label: 'Landmarks', icon: 'landmark', color: '#A78BFA' }
+      ]},
+      { title: 'Vehicles & Travel', items: [
+        { label: 'Unique Vehicles', icon: 'vehicle', color: '#38BDF8' },
+        { label: 'Boats & Aircraft', icon: 'aircraft', color: '#22D3EE' }
+      ]},
+      { title: 'Locations & Combat', items: [
+        { label: 'Safehouses', icon: 'safehouse', color: '#F472B6' },
+        { label: 'Side Activities', icon: 'activity', color: '#FACC15' },
+        { label: 'Weapons & Stashes', icon: 'gun', color: '#EF4444' }
+      ]}
+    ],
+    pins: [
+      { id: 'gta-bank-1', label: 'Vice City Central Bank', cat: 'Banks', region: 'Downtown Vice City', desc: 'Main financial tower vault on Ocean Blvd. Armored van spawns nearby.', x: 64, y: 58 },
+      { id: 'gta-bank-2', label: 'Port Gellhorn Credit Vault', cat: 'Banks', region: 'Port Gellhorn', desc: 'Corner branch across from the pawn district.', x: 30, y: 66 },
+      { id: 'gta-bank-3', label: 'Leonida Keys Savings Bank', cat: 'Banks', region: 'Leonida Keys', desc: 'Small island branch right off the causeway.', x: 76, y: 80 },
+      { id: 'gta-atm-1', label: 'Boardwalk Strip ATM', cat: 'ATMs & Safes', region: 'Vice Beach', desc: 'High-traffic ATM outside the neon arcade.', x: 74, y: 51 },
+      { id: 'gta-gun-1', label: 'Ocean Beach Ammu-Nation', cat: 'Gun Stores', region: 'Vice Beach', desc: 'Full rifle, SMG, and body armor stock.', x: 81, y: 57 },
+      { id: 'gta-jump-1', label: 'Causeway Drawbridge Jump', cat: 'Stunt Jumps', region: 'Vice Bay', desc: 'Hit the raised ramp at full speed heading east.', x: 52, y: 42 },
+      { id: 'gta-col-1', label: 'Vice Flamingo Collectible', cat: 'Collectibles', region: 'Starfish Island', desc: 'Hidden behind the poolside cabana.', x: 69, y: 63 },
+      { id: 'gta-safe-1', label: 'Vice Harbor Safehouse', cat: 'Safehouses', region: 'Vice Harbor', desc: 'Includes 4-car garage and boat slip.', x: 66, y: 45 },
+      { id: 'gta-weap-1', label: 'Grassrivers Airboat Stash', cat: 'Weapons & Stashes', region: 'Grassrivers', desc: 'Tucked under the wooden dock stilts.', x: 39, y: 50 }
+    ]
+  },
+  {
+    id: 'borderlands-3',
+    title: 'Borderlands 3',
+    subtitle: 'Pandora, Promethea, Eden-6 & Vaults',
+    regionName: 'Pandora & Galaxy',
+    studio: 'Gearbox Software',
+    releaseYear: '2019',
+    mapGenieUrl: 'https://mapgenie.io/borderlands-3/maps/pandora',
+    planets: [
+      { name: 'Pandora', url: 'https://mapgenie.io/borderlands-3/maps/pandora' },
+      { name: 'Promethea', url: 'https://mapgenie.io/borderlands-3/maps/promethea' },
+      { name: 'Athenas', url: 'https://mapgenie.io/borderlands-3/maps/athenas' },
+      { name: 'Eden-6', url: 'https://mapgenie.io/borderlands-3/maps/eden-6' },
+      { name: 'Nekrotafeyo', url: 'https://mapgenie.io/borderlands-3/maps/nekrotafeyo' }
+    ],
+    accent: '#F5C42F',
+    keyArt: '/assets/art_borderlands_3.jpg',
+    logo: '/assets/logo_borderlands_3.png',
+    mapPreview: '/assets/map_preview_borderlands_3.jpg',
+    groups: [
+      { title: 'Collectibles', items: [
+        { label: 'Typhon Logs', icon: 'vault', color: '#F5C42F' },
+        { label: 'Typhon Dead Drops', icon: 'chest', color: '#FB923C' },
+        { label: 'Eridian Writings', icon: 'shrine', color: '#A855F7' },
+        { label: 'ECHO Logs', icon: 'phone', color: '#38BDF8' }
+      ]},
+      { title: 'Crew Challenges', items: [
+        { label: 'Crimson Radio', icon: 'radio', color: '#EF4444' },
+        { label: 'Dead Claptraps', icon: 'npc', color: '#FACC15' },
+        { label: 'Legendary Hunts', icon: 'boss', color: '#F97316' },
+        { label: 'Hijack Targets', icon: 'vehicle', color: '#22D3EE' }
+      ]},
+      { title: 'Loot & Combat', items: [
+        { label: 'Red Chests', icon: 'chest', color: '#F43F5E' },
+        { label: 'Bosses', icon: 'boss', color: '#DC2626' },
+        { label: 'Fast Travel', icon: 'fasttravel', color: '#4ADE80' }
+      ]}
+    ],
+    pins: [
+      { id: 'bl3-typhon-1', label: 'The Droughts Typhon Log #1', cat: 'Typhon Logs', region: 'The Droughts · Pandora', desc: 'Perched on the rocky ledge above the bandit camp.', x: 42, y: 48 },
+      { id: 'bl3-drop-1', label: 'Droughts Typhon Dead Drop', cat: 'Typhon Dead Drops', region: 'The Droughts · Pandora', desc: 'Unlocks after finding all 3 Typhon Logs in the zone.', x: 49, y: 40 },
+      { id: 'bl3-red-1', label: 'Highway Red Chest', cat: 'Red Chests', region: 'The Droughts · Pandora', desc: 'Climb the shipping containers behind Ellie’s Garage.', x: 58, y: 54 },
+      { id: 'bl3-radio-1', label: 'Crimson Radio Tower', cat: 'Crimson Radio', region: 'Ascension Bluff', desc: 'Parkour up the antenna scaffolding to sabotage.', x: 67, y: 44 },
+      { id: 'bl3-erid-1', label: 'Eridian Slab — Proving', cat: 'Eridian Writings', region: 'Devil’s Razor', desc: 'Requires Eridian Analyzer unlocked in main story.', x: 35, y: 62 },
+      { id: 'bl3-boss-1', label: 'Mouthpiece Arena', cat: 'Bosses', region: 'Ascension Bluff', desc: 'Drops the Mind-Killer legendary shotgun.', x: 72, y: 59 },
+      { id: 'bl3-ft-1', label: 'Roland’s Rest Fast Travel', cat: 'Fast Travel', region: 'Devil’s Razor', desc: 'Main Crimson Raiders hub station.', x: 53, y: 67 }
+    ]
+  },
+  {
+    id: 'sunset-overdrive',
+    title: 'Sunset Overdrive',
+    subtitle: 'Sunset City Collectibles & Secrets',
+    regionName: 'Sunset City',
+    studio: 'Insomniac Games',
+    releaseYear: '2014',
+    mapGenieUrl: 'https://mapgenie.io/sunset-overdrive/maps/sunset-city',
+    accent: '#FF7A1A',
+    keyArt: '/assets/art_sunset_overdrive.jpg',
+    logo: '/assets/logo_sunset_overdrive.png',
+    mapPreview: '/assets/map_preview_sunset_overdrive.jpg',
+    groups: [
+      { title: 'Collectibles', items: [
+        { label: 'Toilet Paper', icon: 'collectible', color: '#F8FAFC' },
+        { label: 'Shoes', icon: 'collectible', color: '#38BDF8' },
+        { label: 'Security Cameras', icon: 'camera', color: '#F87171' },
+        { label: 'Fizzie Balloons', icon: 'landmark', color: '#FF7A1A' },
+        { label: 'Smartphones', icon: 'phone', color: '#A78BFA' }
+      ]},
+      { title: 'Activities & Bases', items: [
+        { label: 'Chaos & Vats', icon: 'activity', color: '#FACC15' },
+        { label: 'Fast Travel', icon: 'fasttravel', color: '#4ADE80' }
+      ]}
+    ],
+    pins: [
+      { id: 'so-bal-1', label: 'Fizzie Balloon #12', cat: 'Fizzie Balloons', region: 'Little Tokyo', desc: 'Grind the neon rail and air-dash into the balloon.', x: 45, y: 42 },
+      { id: 'so-cam-1', label: 'FizzCo Camera #7', cat: 'Security Cameras', region: 'Downtown', desc: 'Mounted above the monorail pillar.', x: 61, y: 55 },
+      { id: 'so-tp-1', label: 'Toilet Paper Roll', cat: 'Toilet Paper', region: 'Old Factory District', desc: 'Hanging from the power lines over the alley.', x: 34, y: 58 },
+      { id: 'so-ft-1', label: 'Brewery Fort Base', cat: 'Fast Travel', region: 'Old Factory District', desc: 'Main safe zone and overdrive upgrade bench.', x: 54, y: 34 }
+    ]
+  },
+  {
+    id: 'minecraft-dungeons-2',
+    title: 'Minecraft Dungeons II',
+    subtitle: 'Overworld Realms, Chests & Rifts',
+    regionName: 'The Overworld',
+    studio: 'Mojang Studios',
+    releaseYear: '2026',
+    mapGenieUrl: 'https://mapgenie.io/minecraft-dungeons-ii/maps/world',
+    accent: '#F2C14E',
+    keyArt: '/assets/art_minecraft_dungeons_2.jpg',
+    logo: '/assets/logo_minecraft_dungeons_2.png',
+    mapPreview: '/assets/map_preview_minecraft_dungeons_2.jpg',
+    groups: [
+      { title: 'Loot & Gear', items: [
+        { label: 'Chests & Loot', icon: 'chest', color: '#F2C14E' },
+        { label: 'Runes & Artifacts', icon: 'shrine', color: '#A855F7' }
+      ]},
+      { title: 'Locations & Combat', items: [
+        { label: 'Dungeons & Trials', icon: 'dungeon', color: '#38BDF8' },
+        { label: 'Rifts & Portals', icon: 'vault', color: '#C084FC' },
+        { label: 'Bosses', icon: 'boss', color: '#EF4444' },
+        { label: 'Merchants', icon: 'npc', color: '#4ADE80' }
+      ]}
+    ],
+    pins: [
+      { id: 'mcd-chest-1', label: 'Obsidian Chest', cat: 'Chests & Loot', region: 'Creeper Woods', desc: 'Behind the hidden mossy brick lever.', x: 52, y: 46 },
+      { id: 'mcd-rift-1', label: 'Ancient Rift Gate', cat: 'Rifts & Portals', region: 'Soggy Swamp', desc: 'Spawns high-tier enchanted guardians.', x: 66, y: 38 },
+      { id: 'mcd-dung-1', label: 'Crypt Trial Entrance', cat: 'Dungeons & Trials', region: 'Pumpkin Pastures', desc: 'Secret dungeon unlocked via rune switch.', x: 38, y: 62 },
+      { id: 'mcd-merch-1', label: 'Camp Blacksmith', cat: 'Merchants', region: 'Overworld Camp', desc: 'Upgrades weapon power level between runs.', x: 47, y: 58 }
+    ]
+  },
+  {
+    id: 'mortal-shell-2',
+    title: 'Mortal Shell II',
+    subtitle: 'Fallgrim Shells, Bosses & Sanctums',
+    regionName: 'Fallgrim',
+    studio: 'Cold Symmetry',
+    releaseYear: '2026',
+    mapGenieUrl: 'https://mapgenie.io/mortal-shell-ii/maps/fallgrim',
+    accent: '#D63B3B',
+    keyArt: '/assets/art_mortal_shell_2.jpg',
+    logo: '/assets/logo_mortal_shell_2.png',
+    mapPreview: '/assets/map_preview_mortal_shell_2.jpg',
+    groups: [
+      { title: 'Builds & Gear', items: [
+        { label: 'Shells', icon: 'npc', color: '#E2E8F0' },
+        { label: 'Weapons & Upgrades', icon: 'gun', color: '#F59E0B' },
+        { label: 'Permanent Pickups', icon: 'collectible', color: '#38BDF8' }
+      ]},
+      { title: 'Combat & World', items: [
+        { label: 'Bosses', icon: 'boss', color: '#EF4444' },
+        { label: 'Dungeons & Sanctums', icon: 'dungeon', color: '#A855F7' },
+        { label: 'Shrines', icon: 'shrine', color: '#FB923C' }
+      ]}
+    ],
+    pins: [
+      { id: 'ms-shell-1', label: 'Foundling Shell', cat: 'Shells', region: 'Fallgrim Outskirts', desc: 'Crawl through the hollow log near the swamp.', x: 46, y: 48 },
+      { id: 'ms-boss-1', label: 'Grisha Boss Arena', cat: 'Bosses', region: 'Fallgrim Tower', desc: 'Guards the mechanical spike weapon upgrade.', x: 60, y: 42 },
+      { id: 'ms-dung-1', label: 'Sunken Sanctum', cat: 'Dungeons & Sanctums', region: 'Crypt of Martyrs', desc: 'Contains Quenching Acid and gland boss.', x: 35, y: 60 },
+      { id: 'ms-shrine-1', label: 'Sester Genessa Shrine', cat: 'Shrines', region: 'Fallgrim Tower', desc: 'Unlock shell abilities and restore health.', x: 52, y: 56 }
+    ]
+  }
+];
+
+const STORAGE_KEY = 'mappoint_desktop_preview_v3';
+const state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+state.favorites = state.favorites || [];
+state.filters = state.filters || {};
+state.found = state.found || {};   // { gameId: [pinId, ...] }
+state.notes = state.notes || {};   // { pinId: "text" }
+state.sortMode = state.sortMode || 'curated';
+
+function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+function getFilter(gameId) {
+  if (!state.filters[gameId]) {
+    state.filters[gameId] = { mode: 'ALL', enabled: [], disabled: [], search: '', hideFound: false };
+  }
+  return state.filters[gameId];
+}
+function getFoundSet(gameId) {
+  if (!state.found[gameId]) state.found[gameId] = [];
+  return state.found[gameId];
+}
+function isPinFound(gameId, pinId) { return getFoundSet(gameId).includes(pinId); }
+function togglePinFound(gameId, pinId) {
+  const arr = getFoundSet(gameId);
+  const idx = arr.indexOf(pinId);
+  if (idx >= 0) arr.splice(idx, 1); else arr.push(pinId);
+  saveState();
+}
+
+function getGameProgress(game) {
+  const total = game.pins.length;
+  const found = game.pins.filter(p => isPinFound(game.id, p.id)).length;
+  const pct = total ? Math.round((found / total) * 100) : 0;
+  return { found, total, pct };
+}
+
+function getCatMeta(game, label) {
+  for (const g of game.groups) {
+    const m = g.items.find(i => i.label === label);
+    if (m) return m;
+  }
+  return { label, icon: 'collectible', color: game.accent };
+}
+
+function isItemVisible(f, label) {
+  return f.mode === 'NONE' ? f.enabled.includes(label) : !f.disabled.includes(label);
+}
+
+function getSummary(f) {
+  if (f.mode === 'NONE' && f.enabled.length === 0) return 'All hidden';
+  if (f.mode === 'NONE' && f.enabled.length === 1) return `Only: ${f.enabled[0]}`;
+  if (f.mode === 'NONE' && f.enabled.length > 1) return `${f.enabled.length} highlighted`;
+  if (f.search.trim()) return `Search: "${f.search.trim()}"`;
+  if (f.disabled.length > 0) return `${f.disabled.length} hidden`;
+  if (f.hideFound) return 'Hiding found';
+  return null;
+}
+
+let activeGame = GAMES[0];
+let focusedIndex = 0;
+let inMap = false;
+let drawerOpen = false;
+let inspectedPin = null;
+let panX = 0, panY = 0, zoom = 1;
+
+// Hydrate static SVG icons once
+document.getElementById('brandMark').innerHTML = UI.compass;
+document.getElementById('toggleSearchBtn').innerHTML = UI.search;
+document.getElementById('openUpdaterBtn').innerHTML = `${UI.download}<span>v0.3</span>`;
+document.getElementById('hubSearchIcon').innerHTML = UI.search;
+document.getElementById('filterSearchIcon').innerHTML = UI.search;
+document.getElementById('heroOpenBtn').innerHTML = `${UI.map}<span>Open Interactive Map</span>`;
+document.getElementById('heroFilterBtn').innerHTML = `${UI.sliders}<span>Filters</span>`;
+document.getElementById('mapBackBtn').innerHTML = UI.arrowLeft;
+document.getElementById('openLiveMapGenieBtn').innerHTML = `${UI.external}<span>Live MapGenie</span>`;
+document.getElementById('mapFiltersBtn').innerHTML = `${UI.sliders}<span>Filters</span>`;
+document.getElementById('closeInspectorBtn').innerHTML = UI.x;
+document.getElementById('closeDrawerBtn').innerHTML = UI.x;
+document.getElementById('closeUpdaterBtn').innerHTML = UI.x;
+document.getElementById('zoomInBtn').innerHTML = UI.plus;
+document.getElementById('zoomOutBtn').innerHTML = UI.minus;
+document.getElementById('showAllBtn').innerHTML = `${UI.eye}<span>Show All</span>`;
+document.getElementById('hideAllBtn').innerHTML = `${UI.eyeOff}<span>Hide All</span>`;
+document.getElementById('hideFoundBtn').innerHTML = `${UI.check}<span>Hide Found</span>`;
+document.getElementById('resetFiltersBtn').innerHTML = `${UI.reset}<span>Reset</span>`;
+
+function setAccent(color) {
+  document.documentElement.style.setProperty('--accent', color);
+  document.getElementById('ambientGlow').style.background =
+    `linear-gradient(180deg, ${color}24 0%, ${color}08 55%, transparent 100%)`;
+}
+
+function renderHero() {
+  setAccent(activeGame.accent);
+  const f = getFilter(activeGame.id);
+  const summary = getSummary(f);
+  const prog = getGameProgress(activeGame);
+
+  document.getElementById('heroArt').src = activeGame.keyArt;
+  document.getElementById('heroLogo').src = activeGame.logo;
+  document.getElementById('heroSub').textContent = `${activeGame.regionName} — ${activeGame.subtitle}`;
+  document.getElementById('heroBanner').style.borderColor = `${activeGame.accent}70`;
+
+  const badges = document.getElementById('heroBadges');
+  badges.innerHTML = `
+    <span class="glass-pill">${activeGame.studio} · ${activeGame.releaseYear}</span>
+    ${prog.found > 0 ? `<span class="glass-pill green">${UI.check}<span>${prog.found}/${prog.total} Found (${prog.pct}%)</span></span>` : ''}
+    ${summary ? `<span class="glass-pill accent"><span class="dot"></span><span>${summary}</span></span>` : ''}
+  `;
+
+  const pinned = state.favorites.includes(activeGame.id);
+  const pinBtn = document.getElementById('heroPinBtn');
+  pinBtn.innerHTML = pinned ? UI.bookmarkFill : UI.bookmark;
+  pinBtn.style.color = pinned ? activeGame.accent : '';
+}
+
+function getOrderedGames() {
+  const q = document.getElementById('hubSearch').value.trim().toLowerCase();
+  let list = GAMES.filter(g =>
+    !q ||
+    g.title.toLowerCase().includes(q) ||
+    g.regionName.toLowerCase().includes(q) ||
+    g.studio.toLowerCase().includes(q)
+  );
+  if (state.sortMode === 'pinned') {
+    const pinnedOnly = list.filter(g => state.favorites.includes(g.id));
+    if (pinnedOnly.length > 0) list = pinnedOnly;
+  } else if (state.sortMode === 'az') {
+    list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+  } else if (state.sortMode === 'progress') {
+    list = [...list].sort((a, b) => getGameProgress(b).pct - getGameProgress(a).pct);
+  } else {
+    list = [...list].sort((a, b) => (state.favorites.includes(b.id) ? 1 : 0) - (state.favorites.includes(a.id) ? 1 : 0));
+  }
+  return list;
+}
+
+function renderHub() {
+  document.querySelectorAll('.sort-chip').forEach(c => c.classList.toggle('active', c.dataset.sort === state.sortMode));
+  const list = getOrderedGames();
+  document.getElementById('countLabel').textContent = `${list.length} Games · MapGenie Powered`;
+  if (!list.some(g => g.id === activeGame.id) && list.length) {
+    activeGame = list[0];
+    focusedIndex = 0;
+  }
+  renderHero();
+
+  const grid = document.getElementById('cardsGrid');
+  grid.innerHTML = '';
+  list.forEach((game, idx) => {
+    const f = getFilter(game.id);
+    const summary = getSummary(f);
+    const prog = getGameProgress(game);
+    const totalCats = game.groups.reduce((s, g) => s + g.items.length, 0);
+
+    const card = document.createElement('div');
+    card.className = 'game-card' + (game.id === activeGame.id ? ' focused' : '');
+    card.style.setProperty('--card-accent', game.accent);
+    card.innerHTML = `
+      <img class="art" src="${game.keyArt}" alt="${game.title}" />
+      <div class="scrim"></div>
+      <div class="card-top">
+        <div>
+          ${prog.found > 0 ? `<span class="card-pill green">${UI.check}<span>${prog.found}/${prog.total}</span></span>` : ''}
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          ${state.favorites.includes(game.id) ? `<span class="card-pill accent">${UI.bookmarkFill}</span>` : ''}
+          ${summary ? `<span class="card-pill accent">${summary}</span>` : ''}
+        </div>
+      </div>
+      <div class="card-bottom">
+        <img class="card-logo" src="${game.logo}" alt="${game.title}" />
+        <div class="card-meta">
+          <span>${game.regionName}</span>
+          <span style="color:var(--ink-3)">${totalCats} filters</span>
+        </div>
+        ${prog.found > 0 ? `<div class="card-progress-track"><div class="card-progress-fill" style="width:${prog.pct}%"></div></div>` : ''}
+      </div>
+    `;
+    card.addEventListener('mouseenter', () => {
+      activeGame = game;
+      focusedIndex = idx;
+      renderHero();
+      document.querySelectorAll('.game-card').forEach((c, i) => c.classList.toggle('focused', i === idx));
+    });
+    card.addEventListener('click', () => openMap(game, false));
+    grid.appendChild(card);
+  });
+}
+
+function openMap(game, openFilters) {
+  activeGame = game;
+  inMap = true;
+  inspectedPin = null;
+  panX = 0; panY = 0; zoom = 1;
+  setAccent(game.accent);
+  document.getElementById('hubScreen').classList.add('hidden');
+  document.getElementById('mapScreen').classList.remove('hidden');
+  document.getElementById('hudLogo').src = game.logo;
+  document.getElementById('hudRegion').textContent = game.regionName;
+  document.getElementById('mapPreviewImg').src = game.mapPreview;
+  document.getElementById('drawerGameSub').textContent = `${game.title} · Saved automatically`;
+
+  const planetSel = document.getElementById('planetSelect');
+  if (game.planets && game.planets.length) {
+    planetSel.style.display = 'inline-block';
+    planetSel.innerHTML = game.planets.map(p => `<option value="${p.url}">${p.name}</option>`).join('');
+  } else {
+    planetSel.style.display = 'none';
+  }
+
+  closeInspector();
+  updateMapTransform();
+  renderMapState();
+  setDrawer(openFilters);
+}
+
+function closeMap() {
+  inMap = false;
+  setDrawer(false);
+  closeInspector();
+  document.getElementById('mapScreen').classList.add('hidden');
+  document.getElementById('hubScreen').classList.remove('hidden');
+  renderHub();
+}
+
+function setDrawer(open) {
+  drawerOpen = open;
+  document.getElementById('filterDrawer').classList.toggle('open', open);
+  document.getElementById('drawerScrim').classList.toggle('open', open);
+}
+
+function openInspector(pin) {
+  inspectedPin = pin;
+  const meta = getCatMeta(activeGame, pin.cat);
+  const found = isPinFound(activeGame.id, pin.id);
+  const box = document.getElementById('markerInspector');
+  box.style.setProperty('--insp-color', meta.color);
+  document.getElementById('inspIcon').innerHTML = CAT_ICONS[meta.icon] || CAT_ICONS.collectible;
+  document.getElementById('inspTitle').textContent = pin.label;
+  document.getElementById('inspMeta').textContent = `${pin.cat} · ${pin.region}`;
+  document.getElementById('inspDesc').textContent = pin.desc;
+  document.getElementById('inspNote').value = state.notes[pin.id] || '';
+  const btn = document.getElementById('inspFoundBtn');
+  btn.classList.toggle('is-found', found);
+  btn.innerHTML = found ? `${UI.checkCircle}<span>Marked as Found</span>` : `${UI.checkCircle}<span>Mark as Found</span>`;
+  box.classList.add('open');
+  renderMapState();
+}
+
+function closeInspector() {
+  inspectedPin = null;
+  document.getElementById('markerInspector').classList.remove('open');
+}
+
+function updateMapTransform() {
+  document.getElementById('mapCanvas').style.transform =
+    `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px)) scale(${zoom})`;
+}
+
+function renderMapState() {
+  const f = getFilter(activeGame.id);
+  const prog = getGameProgress(activeGame);
+  const summary = getSummary(f);
+
+  document.getElementById('hudSub').textContent =
+    `${summary || 'All markers'} · ${prog.found}/${prog.total} found`;
+  document.getElementById('progressLabel').textContent = `${prog.found} / ${prog.total} (${prog.pct}%)`;
+  document.getElementById('progressFill').style.width = `${prog.pct}%`;
+  document.getElementById('filterSearch').value = f.search || '';
+
+  const allShown = f.mode === 'ALL' && f.disabled.length === 0;
+  const allHidden = f.mode === 'NONE' && f.enabled.length === 0;
+  document.getElementById('showAllBtn').classList.toggle('active', allShown);
+  document.getElementById('hideAllBtn').classList.toggle('active', allHidden);
+  document.getElementById('hideFoundBtn').classList.toggle('active-green', !!f.hideFound);
+
+  // Render sleek compact icon pins on map
+  const pinsLayer = document.getElementById('pinsLayer');
+  pinsLayer.innerHTML = '';
+  const q = f.search.trim().toLowerCase();
+  activeGame.pins.forEach(pin => {
+    const meta = getCatMeta(activeGame, pin.cat);
+    const found = isPinFound(activeGame.id, pin.id);
+    const visibleByCat = isItemVisible(f, pin.cat);
+    const visibleByFound = !(f.hideFound && found);
+    const matchesSearch = !q || pin.label.toLowerCase().includes(q) || pin.cat.toLowerCase().includes(q);
+    const show = visibleByCat && visibleByFound && matchesSearch;
+
+    const el = document.createElement('div');
+    el.className = 'map-pin' +
+      (found ? ' found' : '') +
+      (inspectedPin && inspectedPin.id === pin.id ? ' selected' : '') +
+      (show ? '' : ' hidden-pin');
+    el.style.left = pin.x + '%';
+    el.style.top = pin.y + '%';
+    el.style.setProperty('--pin-color', meta.color);
+    el.innerHTML = `${CAT_ICONS[meta.icon] || CAT_ICONS.collectible}<span class="pin-tooltip">${pin.label}${found ? ' · Found' : ''}</span>`;
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openInspector(pin);
+    });
+    pinsLayer.appendChild(el);
+  });
+
+  // Render MapGenie-inspired grouped category grid with matching SVG icons
+  const list = document.getElementById('drawerList');
+  list.innerHTML = '';
+  activeGame.groups.forEach(group => {
+    const labels = group.items.map(i => i.label);
+    const visibleCount = labels.filter(lbl => isItemVisible(f, lbl)).length;
+
+    const block = document.createElement('div');
+    block.className = 'group-block';
+
+    const grpEl = document.createElement('div');
+    grpEl.className = 'group-header' + (visibleCount === 0 ? ' off' : '');
+    grpEl.innerHTML = `
+      <span class="group-header-left">${visibleCount > 0 ? UI.eye : UI.eyeOff}<span>${group.title.toUpperCase()}</span></span>
+      <span style="color:${visibleCount > 0 ? 'var(--accent)' : 'var(--ink-3)'}">${visibleCount}/${labels.length}</span>
+    `;
+    grpEl.addEventListener('click', () => {
+      if (visibleCount > 0) {
+        if (f.mode === 'NONE') {
+          f.enabled = f.enabled.filter(x => !labels.includes(x));
+        } else {
+          labels.forEach(x => { if (!f.disabled.includes(x)) f.disabled.push(x); });
+        }
+      } else {
+        if (f.mode === 'NONE') {
+          labels.forEach(x => { if (!f.enabled.includes(x)) f.enabled.push(x); });
+        } else {
+          f.disabled = f.disabled.filter(x => !labels.includes(x));
+        }
+      }
+      saveState();
+      renderMapState();
+    });
+    block.appendChild(grpEl);
+
+    const grid = document.createElement('div');
+    grid.className = 'cat-grid';
+
+    group.items.forEach(item => {
+      const on = isItemVisible(f, item.label);
+      const pinsInCat = activeGame.pins.filter(p => p.cat === item.label);
+      const foundInCat = pinsInCat.filter(p => isPinFound(activeGame.id, p.id)).length;
+      const countText = pinsInCat.length > 0 ? `${foundInCat}/${pinsInCat.length}` : '';
+
+      const row = document.createElement('div');
+      row.className = 'cat-item ' + (on ? 'on' : 'off');
+      row.style.setProperty('--item-color', item.color);
+      row.innerHTML = `
+        <div class="cat-left">
+          <div class="cat-icon-badge">${CAT_ICONS[item.icon] || CAT_ICONS.collectible}</div>
+          <span class="cat-name" title="${item.label}">${item.label}</span>
+        </div>
+        <div class="cat-right">
+          ${countText ? `<span class="cat-count">${countText}</span>` : ''}
+          <button class="only-mini" title="Show only ${item.label}">ONLY</button>
+        </div>
+      `;
+      row.addEventListener('click', () => {
+        if (f.mode === 'NONE') {
+          f.enabled = on ? f.enabled.filter(x => x !== item.label) : [...f.enabled, item.label];
+        } else {
+          f.disabled = on ? [...f.disabled, item.label] : f.disabled.filter(x => x !== item.label);
+        }
+        saveState();
+        renderMapState();
+      });
+      row.querySelector('.only-mini').addEventListener('click', (e) => {
+        e.stopPropagation();
+        f.mode = 'NONE';
+        f.enabled = [item.label];
+        f.disabled = [];
+        saveState();
+        renderMapState();
+      });
+      grid.appendChild(row);
+    });
+
+    block.appendChild(grid);
+    list.appendChild(block);
+  });
+}
+
+// Drag pan & wheel zoom
+let dragging = false, lastX = 0, lastY = 0;
+const viewport = document.getElementById('mapViewport');
+viewport.addEventListener('mousedown', (e) => {
+  if (e.target.closest('.map-pin')) return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  panX += e.clientX - lastX;
+  panY += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  updateMapTransform();
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+viewport.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.65, Math.min(2.6, zoom + (e.deltaY < 0 ? 0.14 : -0.14)));
+  updateMapTransform();
+}, { passive: false });
+
+// Wire buttons
+document.getElementById('heroOpenBtn').addEventListener('click', (e) => { e.stopPropagation(); openMap(activeGame, false); });
+document.getElementById('heroFilterBtn').addEventListener('click', (e) => { e.stopPropagation(); openMap(activeGame, true); });
+document.getElementById('heroBanner').addEventListener('click', () => openMap(activeGame, false));
+document.getElementById('heroPinBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const idx = state.favorites.indexOf(activeGame.id);
+  if (idx >= 0) state.favorites.splice(idx, 1); else state.favorites.push(activeGame.id);
+  saveState(); renderHub();
+});
+
+document.querySelectorAll('.sort-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    state.sortMode = chip.dataset.sort;
+    saveState(); renderHub();
+  });
+});
+
+document.getElementById('toggleSearchBtn').addEventListener('click', () => {
+  const wrap = document.getElementById('searchWrap');
+  wrap.classList.toggle('collapsed');
+  if (!wrap.classList.contains('collapsed')) document.getElementById('hubSearch').focus();
+});
+document.getElementById('hubSearch').addEventListener('input', renderHub);
+
+document.getElementById('mapBackBtn').addEventListener('click', closeMap);
+document.getElementById('mapFiltersBtn').addEventListener('click', () => setDrawer(!drawerOpen));
+document.getElementById('closeDrawerBtn').addEventListener('click', () => setDrawer(false));
+document.getElementById('doneFiltersBtn').addEventListener('click', () => setDrawer(false));
+document.getElementById('drawerScrim').addEventListener('click', () => setDrawer(false));
+document.getElementById('closeInspectorBtn').addEventListener('click', () => { closeInspector(); renderMapState(); });
+
+document.getElementById('inspFoundBtn').addEventListener('click', () => {
+  if (!inspectedPin) return;
+  togglePinFound(activeGame.id, inspectedPin.id);
+  openInspector(inspectedPin);
+});
+document.getElementById('inspNote').addEventListener('input', (e) => {
+  if (!inspectedPin) return;
+  state.notes[inspectedPin.id] = e.target.value;
+  saveState();
+});
+
+document.getElementById('openLiveMapGenieBtn').addEventListener('click', () => {
+  const planetSel = document.getElementById('planetSelect');
+  const url = (planetSel.style.display !== 'none' && planetSel.value) ? planetSel.value : activeGame.mapGenieUrl;
+  window.open(url, '_blank');
+});
+
+document.getElementById('showAllBtn').addEventListener('click', () => {
+  const f = getFilter(activeGame.id);
+  f.mode = 'ALL'; f.enabled = []; f.disabled = []; f.search = '';
+  saveState(); renderMapState();
+});
+document.getElementById('hideAllBtn').addEventListener('click', () => {
+  const f = getFilter(activeGame.id);
+  f.mode = 'NONE'; f.enabled = []; f.disabled = [];
+  saveState(); renderMapState();
+});
+document.getElementById('hideFoundBtn').addEventListener('click', () => {
+  const f = getFilter(activeGame.id);
+  f.hideFound = !f.hideFound;
+  saveState(); renderMapState();
+});
+document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+  const f = getFilter(activeGame.id);
+  f.mode = 'ALL'; f.enabled = []; f.disabled = []; f.search = ''; f.hideFound = false;
+  saveState(); renderMapState();
+});
+document.getElementById('filterSearch').addEventListener('input', (e) => {
+  const f = getFilter(activeGame.id);
+  f.search = e.target.value;
+  saveState(); renderMapState();
+});
+
+document.getElementById('zoomInBtn').addEventListener('click', () => { zoom = Math.min(2.6, zoom + 0.25); updateMapTransform(); });
+document.getElementById('zoomOutBtn').addEventListener('click', () => { zoom = Math.max(0.65, zoom - 0.25); updateMapTransform(); });
+
+document.querySelectorAll('.device-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.device-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('deviceFrame').className = 'device-frame ' + btn.dataset.mode;
+  });
+});
+
+async function checkUpdates() {
+  const body = document.getElementById('updaterBody');
+  body.textContent = 'Checking 1738cordless/Map-Point on GitHub…';
+  try {
+    const res = await fetch('https://api.github.com/repos/1738cordless/Map-Point/releases');
+    const rels = await res.json();
+    if (Array.isArray(rels) && rels.length > 0) {
+      const latest = rels[0];
+      const apk = (latest.assets || []).find(a => a.name.endsWith('.apk'));
+      body.innerHTML = `<strong style="color:var(--ink-1)">${latest.name}</strong> (tag <code>${latest.tag_name}</code>)<br/><br/>Asset: ${apk ? `${apk.name} (${(apk.size/1048576).toFixed(1)} MB)` : 'No APK attached'}<br/><br/><a href="${latest.html_url}" target="_blank" style="color:var(--amber)">Open Release on GitHub</a>`;
+    } else {
+      body.textContent = 'Map Point v0.3 is up to date.';
+    }
+  } catch (err) {
+    body.textContent = 'Could not reach GitHub API from browser preview.';
+  }
+}
+
+document.getElementById('openUpdaterBtn').addEventListener('click', () => {
+  document.getElementById('updaterModal').classList.add('open');
+  checkUpdates();
+});
+document.getElementById('closeUpdaterBtn').addEventListener('click', () => document.getElementById('updaterModal').classList.remove('open'));
+document.getElementById('closeUpdaterDoneBtn').addEventListener('click', () => document.getElementById('updaterModal').classList.remove('open'));
+document.getElementById('recheckUpdateBtn').addEventListener('click', checkUpdates);
+
+// Keyboard & Web Gamepad API
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  const list = getOrderedGames();
+  if (!inMap) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      focusedIndex = (focusedIndex + 1) % list.length;
+      activeGame = list[focusedIndex];
+      renderHub();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      focusedIndex = (focusedIndex - 1 + list.length) % list.length;
+      activeGame = list[focusedIndex];
+      renderHub();
+    } else if (e.key === 'Enter') {
+      openMap(activeGame, false);
+    } else if (e.key.toLowerCase() === 'x') {
+      openMap(activeGame, true);
+    } else if (e.key.toLowerCase() === 'y') {
+      document.getElementById('openUpdaterBtn').click();
+    }
+  } else {
+    if (e.key === 'Escape') {
+      if (drawerOpen) setDrawer(false);
+      else if (inspectedPin) { closeInspector(); renderMapState(); }
+      else closeMap();
+    } else if (e.key.toLowerCase() === 'x') {
+      setDrawer(!drawerOpen);
+    }
+  }
+});
+
+let lastGpMove = 0;
+function pollGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = Array.from(pads).find(Boolean);
+  const dot = document.getElementById('gpDot');
+  const lbl = document.getElementById('gpLabel');
+  if (gp) {
+    dot.classList.add('connected');
+    lbl.textContent = gp.id.slice(0, 28);
+    const now = performance.now();
+    const lx = gp.axes[0] || 0;
+    const ly = gp.axes[1] || 0;
+    if (inMap && !drawerOpen) {
+      if (Math.abs(lx) > 0.16) { panX -= lx * 14; updateMapTransform(); }
+      if (Math.abs(ly) > 0.16) { panY -= ly * 14; updateMapTransform(); }
+      if (gp.buttons[4]?.pressed) { zoom = Math.max(0.65, zoom - 0.03); updateMapTransform(); }
+      if (gp.buttons[5]?.pressed) { zoom = Math.min(2.6, zoom + 0.03); updateMapTransform(); }
+    } else if (!inMap && now - lastGpMove > 220) {
+      const list = getOrderedGames();
+      if (lx > 0.5 || gp.buttons[15]?.pressed || gp.buttons[13]?.pressed) {
+        focusedIndex = (focusedIndex + 1) % list.length;
+        activeGame = list[focusedIndex];
+        renderHub(); lastGpMove = now;
+      } else if (lx < -0.5 || gp.buttons[14]?.pressed || gp.buttons[12]?.pressed) {
+        focusedIndex = (focusedIndex - 1 + list.length) % list.length;
+        activeGame = list[focusedIndex];
+        renderHub(); lastGpMove = now;
+      } else if (gp.buttons[0]?.pressed) {
+        openMap(activeGame, false); lastGpMove = now;
+      } else if (gp.buttons[2]?.pressed) {
+        openMap(activeGame, true); lastGpMove = now;
+      }
+    }
+    if (inMap && now - lastGpMove > 260) {
+      if (gp.buttons[2]?.pressed) { setDrawer(!drawerOpen); lastGpMove = now; }
+      if (gp.buttons[1]?.pressed) {
+        if (drawerOpen) setDrawer(false);
+        else if (inspectedPin) { closeInspector(); renderMapState(); }
+        else closeMap();
+        lastGpMove = now;
+      }
+    }
+  } else {
+    dot.classList.remove('connected');
+    lbl.textContent = 'Keyboard / Mouse Ready';
+  }
+  requestAnimationFrame(pollGamepad);
+}
+
+renderHub();
+pollGamepad();
+</script>
+</body>
+</html>

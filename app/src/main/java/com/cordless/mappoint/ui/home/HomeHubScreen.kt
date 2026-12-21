@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterList
@@ -119,16 +120,21 @@ fun HomeHubScreen(
 
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf("curated") }
 
-    val orderedGames = remember(games, favoriteIds, searchQuery) {
-        games
-            .filter { game ->
-                searchQuery.isBlank() ||
-                    game.title.contains(searchQuery, ignoreCase = true) ||
-                    game.regionName.contains(searchQuery, ignoreCase = true) ||
-                    game.studio.contains(searchQuery, ignoreCase = true)
-            }
-            .sortedByDescending { it.id in favoriteIds }
+    val orderedGames = remember(games, favoriteIds, searchQuery, sortMode, filterStates) {
+        val filtered = games.filter { game ->
+            searchQuery.isBlank() ||
+                game.title.contains(searchQuery, ignoreCase = true) ||
+                game.regionName.contains(searchQuery, ignoreCase = true) ||
+                game.studio.contains(searchQuery, ignoreCase = true)
+        }
+        when (sortMode) {
+            "az" -> filtered.sortedBy { it.title }
+            "progress" -> filtered.sortedByDescending { filterStates[it.id]?.foundCount ?: 0 }
+            "pinned" -> filtered.filter { it.id in favoriteIds }.ifEmpty { filtered }
+            else -> filtered.sortedByDescending { it.id in favoriteIds }
+        }
     }
 
     val initialSpotlight = remember(games, lastOpenedGameId) {
@@ -359,26 +365,62 @@ fun HomeHubScreen(
                     )
                 }
 
-                // Section Header
+                // Section Header + Clean Sort Bar
                 item(span = { GridItemSpan(gridColumns) }) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "CURATED ATLASES",
-                            style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 1.4.sp,
-                            color = MapPointColors.InkMuted
-                        )
-                        Text(
-                            text = "${orderedGames.size} Games · MapGenie Powered",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MapPointColors.InkMuted
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "CURATED ATLASES",
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.4.sp,
+                                color = MapPointColors.InkMuted
+                            )
+                            Text(
+                                text = "${orderedGames.size} Games · MapGenie Powered",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MapPointColors.InkMuted
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                "curated" to "Curated",
+                                "progress" to "Found",
+                                "az" to "A–Z",
+                                "pinned" to "Pinned"
+                            ).forEach { (key, label) ->
+                                val selected = sortMode == key
+                                Surface(
+                                    onClick = { sortMode = key },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) MapPointColors.SurfaceInteractive else MapPointColors.SurfaceDark,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) ambientAccent.copy(alpha = 0.65f) else MapPointColors.BorderSubtle
+                                    )
+                                ) {
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MapPointColors.InkPrimary else MapPointColors.InkSecondary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -743,6 +785,38 @@ private fun GameAtlasCard(
                     )
                 )
         )
+
+        // Top-left Found counter badge
+        val foundCount = filterState?.foundCount ?: 0
+        if (foundCount > 0) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+                shape = RoundedCornerShape(7.dp),
+                color = MapPointColors.Obsidian.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, MapPointColors.SuccessGreen.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MapPointColors.SuccessGreen,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "$foundCount found",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MapPointColors.SuccessGreen
+                    )
+                }
+            }
+        }
 
         // Top-right saved filter badge / pin indicator
         Row(
