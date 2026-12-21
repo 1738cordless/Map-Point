@@ -1,0 +1,22 @@
+# Local self-contained D: toolchain (never commit!)
+.toolchain/
+local.properties
+
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+captures/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+
+# Keystores & secrets
+*.jks
+*.keystore
