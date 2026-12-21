@@ -1,191 +1,101 @@
 package com.cordless.mappoint.ui.map
 
-import com.cordless.mappoint.data.model.SavedGameFilterState
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * JavaScript bridge injected into the MapGenie WebView to:
- * 1. Apply clean native styling (hiding promotional banners/clutter while keeping the map full-bleed).
- * 2. Discover live categories from the interactive map and report them to Android.
- * 3. Apply and restore persisted user filters (Show All, Hide All, category toggles, individual highlights).
- * 4. Capture and persist "Found" marker toggles locally in DataStore across relaunches for every game.
- * 5. Enable smooth gamepad panning, zooming, and crosshair pin selection.
+ * Lightweight bridge injected into the live MapGenie WebView:
+ * - Keeps 100% of MapGenie's genuine map, genuine game icons, and genuine filter sidebar untouched.
+ * - Hides distracting ad/upsell banners only.
+ * - Snapshots & restores MapGenie's localStorage (filters, hidden categories, Found items) via Android DataStore
+ *   so every filter & found selection persists reliably across app relaunches.
+ * - Provides smooth gamepad panning, zooming, center-reticle click, and toggling MapGenie's real sidebar with X.
  */
 object MapGenieBridge {
 
     const val JS_INTERFACE_NAME = "MapPointBridge"
 
-    fun buildBootstrapScript(): String = """
+    fun buildBootstrapScript(savedStorageJson: String): String {
+        val quotedBackup = JSONObject.quote(savedStorageJson)
+        return """
         (function() {
+            // 1. Restore backed-up MapGenie localStorage keys if missing (preserves filters & Found items across relaunches)
+            try {
+                const backupRaw = $quotedBackup;
+                if (backupRaw && backupRaw.length > 2) {
+                    const backup = JSON.parse(backupRaw);
+                    let restoredAny = false;
+                    Object.keys(backup).forEach(k => {
+                        if (window.localStorage.getItem(k) === null) {
+                            window.localStorage.setItem(k, backup[k]);
+                            restoredAny = true;
+                        }
+                    });
+                    if (restoredAny && !window.__mapPointReloadedAfterRestore) {
+                        window.__mapPointReloadedAfterRestore = true;
+                        window.location.reload();
+                        return;
+                    }
+                }
+            } catch (e) {}
+
             if (window.__mapPointInitialized) return;
             window.__mapPointInitialized = true;
 
+            // 2. Hide promotional ad/upsell banners only — never alter MapGenie's map, icons, or filter sidebar
             const style = document.createElement('style');
-            style.id = 'mappoint-native-style';
+            style.id = 'mappoint-clean-chrome';
             style.textContent = `
                 .ad-container, .ad-wrapper, [class*="ad-banner"], [id*="ad-"],
-                .pro-banner, .upgrade-banner, .cookie-banner, .fc-consent-root {
+                .cookie-banner, .fc-consent-root {
                     display: none !important;
                 }
                 body, html {
-                    background-color: #080A0F !important;
+                    background-color: #0A0B0E !important;
                     overscroll-behavior: none !important;
                 }
             `;
             document.head.appendChild(style);
 
-            function findCategoryElements() {
-                const selectors = [
-                    '.category-item',
-                    '[data-category-id]',
-                    '.categories-wrapper .category',
-                    '.sidebar .category-item',
-                    'li[class*="category"]'
-                ];
-                for (const sel of selectors) {
-                    const els = Array.from(document.querySelectorAll(sel));
-                    if (els.length > 0) return els;
-                }
-                return [];
+            // 3. Persist MapGenie localStorage snapshot to Android DataStore whenever the user filters or marks items Found
+            let syncTimer = null;
+            function syncStorageToAndroid() {
+                clearTimeout(syncTimer);
+                syncTimer = setTimeout(() => {
+                    try {
+                        const dump = {};
+                        for (let i = 0; i < window.localStorage.length; i++) {
+                            const k = window.localStorage.key(i);
+                            if (k) dump[k] = window.localStorage.getItem(k);
+                        }
+                        if (window.$JS_INTERFACE_NAME) {
+                            window.$JS_INTERFACE_NAME.onStorageSnapshot(JSON.stringify(dump));
+                            window.$JS_INTERFACE_NAME.onMapUrlChanged(window.location.href);
+                        }
+                    } catch (e) {}
+                }, 400);
             }
 
-            // Capture "Found" checkbox / button toggles inside MapGenie popups and persist to Android DataStore
-            document.addEventListener('click', function(ev) {
-                try {
-                    const target = ev.target;
-                    if (!target) return;
-                    const foundCtrl = target.closest('.found-checkbox, [class*="found"], input[type="checkbox"]');
-                    if (!foundCtrl) return;
-                    const popup = target.closest('.mapboxgl-popup, .maplibregl-popup, .leaflet-popup, .popup-content, .location-popup');
-                    if (!popup) return;
-                    setTimeout(() => {
-                        const titleEl = popup.querySelector('h1, h2, h3, h4, .title, .location-title, a');
-                        const title = (titleEl?.textContent || '').trim();
-                        if (!title) return;
-                        const cb = popup.querySelector('input[type="checkbox"]');
-                        const isFound = cb ? !!cb.checked : (
-                            foundCtrl.classList.contains('found') ||
-                            foundCtrl.classList.contains('active') ||
-                            foundCtrl.getAttribute('aria-pressed') === 'true'
-                        );
-                        if (window.$JS_INTERFACE_NAME) {
-                            window.$JS_INTERFACE_NAME.onMarkerFoundToggled(title, isFound);
-                        }
-                    }, 120);
-                } catch (e) {}
-            }, true);
+            document.addEventListener('click', syncStorageToAndroid, true);
+            document.addEventListener('change', syncStorageToAndroid, true);
+            window.addEventListener('hashchange', syncStorageToAndroid);
+            window.addEventListener('beforeunload', syncStorageToAndroid);
 
-            window.__mapPointExtractCategories = function() {
-                const names = new Set();
+            // 4. Controller (Gamepad) helpers acting directly on MapGenie's real map & real sidebar
+            window.__mapPointToggleSidebar = function() {
                 try {
-                    if (window.mapData && Array.isArray(window.mapData.categories)) {
-                        window.mapData.categories.forEach(c => {
-                            if (c && c.title) names.add(String(c.title).trim());
-                        });
-                    }
-                    if (window.mapData && window.mapData.categories && typeof window.mapData.categories === 'object') {
-                        Object.values(window.mapData.categories).forEach(c => {
-                            if (c && c.title) names.add(String(c.title).trim());
-                        });
+                    const selectors = [
+                        '.sidebar-toggle',
+                        '[class*="sidebar-toggle"]',
+                        '[aria-label*="menu" i]',
+                        '[aria-label*="filter" i]',
+                        '.toggle-sidebar',
+                        'button.menu-button'
+                    ];
+                    for (const sel of selectors) {
+                        const btn = document.querySelector(sel);
+                        if (btn) { btn.click(); return; }
                     }
                 } catch (e) {}
-
-                findCategoryElements().forEach(el => {
-                    const txt = (el.querySelector('.title, .category-title, span')?.textContent || el.textContent || '')
-                        .replace(/\d+\s*\/\s*\d+/g, '')
-                        .replace(/\s+/g, ' ')
-                        .trim();
-                    if (txt.length > 1 && txt.length < 48) names.add(txt);
-                });
-
-                const list = Array.from(names);
-                if (window.$JS_INTERFACE_NAME && list.length > 0) {
-                    window.$JS_INTERFACE_NAME.onCategoriesDiscovered(JSON.stringify(list));
-                }
-                return list;
-            };
-
-            window.__mapPointApplyFilter = function(configJson) {
-                try {
-                    const cfg = typeof configJson === 'string' ? JSON.parse(configJson) : configJson;
-                    const mode = cfg.filterMode || 'ALL';
-                    const enabledTerms = (cfg.enabledTerms || []).map(t => t.toLowerCase());
-                    const disabledTerms = (cfg.disabledTerms || []).map(t => t.toLowerCase());
-                    const searchQuery = (cfg.searchQuery || '').trim();
-                    const hideFound = !!cfg.hideFound;
-
-                    const searchInput = document.querySelector('input[type="search"], input[placeholder*="Search" i], .search-input input');
-                    if (searchInput && searchInput.value !== searchQuery) {
-                        const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-                        if (nativeSetter) {
-                            nativeSetter.call(searchInput, searchQuery);
-                        } else {
-                            searchInput.value = searchQuery;
-                        }
-                        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-                        searchInput.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-
-                    const buttons = Array.from(document.querySelectorAll('button, a, .btn, [role="button"]'));
-                    const hideAllBtn = buttons.find(b => /hide all/i.test((b.textContent || '').trim()));
-                    const showAllBtn = buttons.find(b => /show all/i.test((b.textContent || '').trim()));
-
-                    if (mode === 'NONE') {
-                        if (hideAllBtn) hideAllBtn.click();
-                        if (enabledTerms.length > 0) {
-                            setTimeout(() => {
-                                const refreshed = findCategoryElements();
-                                refreshed.forEach(el => {
-                                    const label = (el.textContent || '').toLowerCase();
-                                    const shouldShow = enabledTerms.some(term => label.includes(term));
-                                    const isHidden = el.classList.contains('hidden') ||
-                                        el.classList.contains('category-hidden') ||
-                                        el.classList.contains('inactive') ||
-                                        el.getAttribute('aria-pressed') === 'false';
-                                    if (shouldShow && isHidden) {
-                                        el.click();
-                                    } else if (!shouldShow && !isHidden && !hideAllBtn) {
-                                        el.click();
-                                    }
-                                });
-                            }, 180);
-                        }
-                    } else {
-                        if (showAllBtn) showAllBtn.click();
-                        if (disabledTerms.length > 0) {
-                            setTimeout(() => {
-                                const refreshed = findCategoryElements();
-                                refreshed.forEach(el => {
-                                    const label = (el.textContent || '').toLowerCase();
-                                    const shouldHide = disabledTerms.some(term => label.includes(term));
-                                    const isHidden = el.classList.contains('hidden') ||
-                                        el.classList.contains('category-hidden') ||
-                                        el.classList.contains('inactive') ||
-                                        el.getAttribute('aria-pressed') === 'false';
-                                    if (shouldHide && !isHidden) {
-                                        el.click();
-                                    }
-                                });
-                            }, 180);
-                        }
-                    }
-
-                    const hideFoundToggle = buttons.find(b => /hide found/i.test((b.textContent || '').trim()));
-                    if (hideFoundToggle) {
-                        const currentlyActive = hideFoundToggle.classList.contains('active') ||
-                            hideFoundToggle.getAttribute('aria-pressed') === 'true';
-                        if (currentlyActive !== hideFound) {
-                            hideFoundToggle.click();
-                        }
-                    }
-
-                    if (window.$JS_INTERFACE_NAME) {
-                        window.$JS_INTERFACE_NAME.onMapUrlChanged(window.location.href);
-                    }
-                } catch (err) {
-                    console.warn('MapPoint filter apply error:', err);
-                }
             };
 
             window.__mapPointPan = function(dx, dy) {
@@ -236,25 +146,7 @@ object MapGenieBridge {
                     }
                 } catch (e) {}
             };
-
-            setTimeout(window.__mapPointExtractCategories, 1200);
-            setTimeout(window.__mapPointExtractCategories, 3200);
         })();
-    """.trimIndent()
-
-    fun buildApplyFilterCall(
-        state: SavedGameFilterState,
-        enabledMatchTerms: List<String>,
-        disabledMatchTerms: List<String>
-    ): String {
-        val payload = JSONObject().apply {
-            put("filterMode", state.filterMode)
-            put("enabledTerms", JSONArray(enabledMatchTerms))
-            put("disabledTerms", JSONArray(disabledMatchTerms))
-            put("searchQuery", state.searchQuery)
-            put("hideFound", state.hideFound)
-            put("foundMarkers", JSONArray(state.foundMarkers))
-        }
-        return "window.__mapPointApplyFilter && window.__mapPointApplyFilter(${JSONObject.quote(payload.toString())});"
+        """.trimIndent()
     }
 }

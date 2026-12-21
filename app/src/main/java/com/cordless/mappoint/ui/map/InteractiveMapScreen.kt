@@ -13,21 +13,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +26,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,38 +34,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -106,7 +76,6 @@ import com.cordless.mappoint.ui.controller.ControllerHintPill
 import com.cordless.mappoint.ui.theme.MapPointColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import kotlin.math.abs
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -122,43 +91,16 @@ fun InteractiveMapScreen(
     onControllerUsed: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var showFilterDrawer by remember { mutableStateOf(openFiltersInitially) }
     var loadProgress by remember { mutableIntStateOf(0) }
     var isPageLoaded by remember { mutableStateOf(false) }
-    var discoveredCategories by remember { mutableStateOf<List<String>>(emptyList()) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    // Continuous analog stick state for smooth 60fps map panning & zooming
     var stickX by remember { mutableFloatStateOf(0f) }
     var stickY by remember { mutableFloatStateOf(0f) }
     var zoomAxis by remember { mutableFloatStateOf(0f) }
 
-    fun resolveTerms(labels: List<String>): List<String> {
-        return labels.flatMap { label ->
-            val preset = game.categories.find { it.label.equals(label, ignoreCase = true) || it.id.equals(label, ignoreCase = true) }
-            preset?.matchTerms ?: listOf(label)
-        }.distinct()
-    }
-
-    fun pushFilterToWebView(wv: WebView?, state: SavedGameFilterState) {
-        if (wv == null) return
-        val enabledTerms = resolveTerms(state.enabledItems)
-        val disabledTerms = resolveTerms(state.disabledItems)
-        val js = MapGenieBridge.buildApplyFilterCall(state, enabledTerms, disabledTerms)
-        wv.evaluateJavascript(js, null)
-    }
-
-    // Re-apply saved filter whenever filterState changes or page finishes loading
-    LaunchedEffect(filterState, isPageLoaded) {
-        if (isPageLoaded) {
-            delay(250)
-            pushFilterToWebView(webViewRef, filterState)
-        }
-    }
-
-    // Smooth gamepad pan/zoom loop
-    LaunchedEffect(stickX, stickY, zoomAxis, showFilterDrawer) {
-        if (showFilterDrawer) return@LaunchedEffect
+    // Smooth gamepad pan/zoom loop directly on MapGenie's real map
+    LaunchedEffect(stickX, stickY, zoomAxis) {
         while (abs(stickX) > 0.14f || abs(stickY) > 0.14f || abs(zoomAxis) > 0.18f) {
             val wv = webViewRef
             if (wv != null) {
@@ -182,33 +124,21 @@ fun InteractiveMapScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MapPointColors.Obsidian)
+            .windowInsetsPadding(WindowInsets.statusBars)
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_BUTTON_X -> {
                             onControllerUsed()
-                            showFilterDrawer = !showFilterDrawer
+                            webViewRef?.evaluateJavascript("window.__mapPointToggleSidebar && window.__mapPointToggleSidebar();", null)
                             true
                         }
                         KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
-                            if (showFilterDrawer) {
-                                showFilterDrawer = false
-                            } else {
-                                onBack()
-                            }
-                            true
-                        }
-                        KeyEvent.KEYCODE_BUTTON_Y -> {
-                            onControllerUsed()
-                            if (filterState.hasActiveFilter) {
-                                onClearFilters()
-                            } else {
-                                showFilterDrawer = true
-                            }
+                            onBack()
                             true
                         }
                         KeyEvent.KEYCODE_BUTTON_L1 -> {
@@ -222,13 +152,9 @@ fun InteractiveMapScreen(
                             true
                         }
                         KeyEvent.KEYCODE_BUTTON_A -> {
-                            if (!showFilterDrawer) {
-                                onControllerUsed()
-                                webViewRef?.evaluateJavascript("window.__mapPointClickCenter && window.__mapPointClickCenter();", null)
-                                true
-                            } else {
-                                false
-                            }
+                            onControllerUsed()
+                            webViewRef?.evaluateJavascript("window.__mapPointClickCenter && window.__mapPointClickCenter();", null)
+                            true
                         }
                         else -> false
                     }
@@ -237,156 +163,12 @@ fun InteractiveMapScreen(
                 }
             }
     ) {
-        // Live Interactive MapGenie WebView
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                object : WebView(ctx) {
-                    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-                        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
-                            event.action == MotionEvent.ACTION_MOVE
-                        ) {
-                            onControllerUsed()
-                            val lx = event.getAxisValue(MotionEvent.AXIS_X)
-                            val ly = event.getAxisValue(MotionEvent.AXIS_Y)
-                            val rz = event.getAxisValue(MotionEvent.AXIS_RZ)
-                            val lTrigger = event.getAxisValue(MotionEvent.AXIS_LTRIGGER)
-                            val rTrigger = event.getAxisValue(MotionEvent.AXIS_RTRIGGER)
-
-                            stickX = if (abs(lx) > 0.14f) lx else 0f
-                            stickY = if (abs(ly) > 0.14f) ly else 0f
-                            zoomAxis = when {
-                                abs(rTrigger - lTrigger) > 0.15f -> -(rTrigger - lTrigger)
-                                abs(rz) > 0.18f -> rz
-                                else -> 0f
-                            }
-                            return true
-                        }
-                        return super.onGenericMotionEvent(event)
-                    }
-                }.apply {
-                    setBackgroundColor(android.graphics.Color.parseColor("#090B10"))
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        loadWithOverviewMode = true
-                        useWideViewPort = true
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                        cacheMode = WebSettings.LOAD_DEFAULT
-                        mediaPlaybackRequiresUserGesture = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        userAgentString = settings.userAgentString.replace("; wv", "")
-                    }
-
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-                    addJavascriptInterface(
-                        object {
-                            @JavascriptInterface
-                            fun onCategoriesDiscovered(jsonArrayStr: String) {
-                                runCatching {
-                                    val arr = JSONArray(jsonArrayStr)
-                                    val found = buildList {
-                                        for (i in 0 until arr.length()) {
-                                            add(arr.getString(i))
-                                        }
-                                    }
-                                    scope.launch {
-                                        discoveredCategories = found
-                                    }
-                                }
-                            }
-
-                            @JavascriptInterface
-                            fun onMapUrlChanged(url: String) {
-                                if (url.startsWith("https://mapgenie.io/")) {
-                                    scope.launch {
-                                        onUpdateFilter { it.copy(lastUrl = url) }
-                                    }
-                                }
-                            }
-
-                            @JavascriptInterface
-                            fun onMarkerFoundToggled(markerTitle: String, isFound: Boolean) {
-                                scope.launch {
-                                    onUpdateFilter { it.setMarkerFound(markerTitle, isFound) }
-                                }
-                            }
-                        },
-                        MapGenieBridge.JS_INTERFACE_NAME
-                    )
-
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            loadProgress = newProgress
-                        }
-                    }
-
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView?,
-                            request: WebResourceRequest?
-                        ): Boolean {
-                            return false
-                        }
-
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                            isPageLoaded = false
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            view?.evaluateJavascript(MapGenieBridge.buildBootstrapScript(), null)
-                            isPageLoaded = true
-                            CookieManager.getInstance().flush()
-                        }
-                    }
-
-                    webViewRef = this
-                    val startUrl = filterState.lastUrl
-                        .takeIf { it.startsWith("https://mapgenie.io/${game.mapGenieSlug}") }
-                        ?: game.mapGenieUrl
-                    loadUrl(startUrl)
-                }
-            }
-        )
-
-        // Controller Crosshair Reticle (shown ONLY when a gamepad is active and filter sheet is closed)
-        AnimatedVisibility(
-            visible = isControllerActive && !showFilterDrawer,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
+        // Slim, unobtrusive native top bar so MapGenie's genuine map, icons, and filter sidebar get 100% of the viewport
+        Surface(
+            color = MapPointColors.Obsidian,
+            border = BorderStroke(0.dp, Color.Transparent)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .border(1.5.dp, game.accentColor.copy(alpha = 0.85f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
-            }
-        }
-
-        // Top Floating Native HUD
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MapPointColors.Obsidian.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, MapPointColors.BorderStrong),
-                shadowElevation = 8.dp
-            ) {
+            Column {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -396,7 +178,7 @@ fun InteractiveMapScreen(
                 ) {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -410,91 +192,25 @@ fun InteractiveMapScreen(
                         contentDescription = game.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .height(26.dp)
+                            .height(24.dp)
                             .width(88.dp)
                     )
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = game.regionName,
+                            text = game.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = MapPointColors.InkPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val summary = filterState.summaryLabel()
-                        val foundLabel = if (filterState.foundCount > 0) " · ${filterState.foundCount} found" else ""
                         Text(
-                            text = (summary ?: "All markers") + foundLabel,
+                            text = game.regionName,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (summary != null) game.accentColor else MapPointColors.InkMuted,
+                            color = MapPointColors.InkSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-
-                    if (filterState.hasActiveFilter) {
-                        Surface(
-                            onClick = onClearFilters,
-                            shape = RoundedCornerShape(8.dp),
-                            color = game.accentColor.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, game.accentColor.copy(alpha = 0.45f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Reset",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = game.accentColor
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear filters",
-                                    tint = game.accentColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        onClick = { showFilterDrawer = !showFilterDrawer },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (showFilterDrawer || filterState.hasActiveFilter) {
-                            game.accentColor
-                        } else {
-                            MapPointColors.SurfaceInteractive
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FilterList,
-                                contentDescription = "Filters",
-                                tint = if (showFilterDrawer || filterState.hasActiveFilter) {
-                                    Color(0xFF110D08)
-                                } else {
-                                    MapPointColors.InkPrimary
-                                },
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Filters",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (showFilterDrawer || filterState.hasActiveFilter) {
-                                    Color(0xFF110D08)
-                                } else {
-                                    MapPointColors.InkPrimary
-                                }
-                            )
-                        }
                     }
 
                     IconButton(
@@ -505,674 +221,248 @@ fun InteractiveMapScreen(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Reload map",
                             tint = MapPointColors.InkSecondary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
-            }
 
-            if (game.subRegions.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp)
-                ) {
-                    items(game.subRegions, key = { it.name }) { region ->
-                        val active = filterState.lastUrl.contains(region.name, ignoreCase = true) ||
-                            (filterState.lastUrl.isBlank() && region == game.subRegions.first())
-                        Surface(
-                            onClick = {
-                                onUpdateFilter { it.copy(lastUrl = region.url) }
-                                webViewRef?.loadUrl(region.url)
+                // Multi-planet switcher (e.g., Borderlands 3: Pandora, Promethea, Athenas, Eden-6, Nekrotafeyo)
+                if (game.subRegions.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(bottom = 4.dp)
+                    ) {
+                        items(game.subRegions, key = { it.name }) { region ->
+                            val active = filterState.lastUrl.contains(region.name, ignoreCase = true) ||
+                                (filterState.lastUrl.isBlank() && region == game.subRegions.first())
+                            Surface(
+                                onClick = {
+                                    onUpdateFilter { it.copy(lastUrl = region.url) }
+                                    webViewRef?.loadUrl(region.url)
+                                },
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (active) MapPointColors.InkPrimary else MapPointColors.SurfaceDark,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (active) MapPointColors.InkPrimary else MapPointColors.BorderStrong
+                                )
+                            ) {
+                                Text(
+                                    text = region.name,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) MapPointColors.Obsidian else MapPointColors.InkPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (loadProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = MapPointColors.AmberAccent,
+                        trackColor = MapPointColors.SurfaceDark
+                    )
+                }
+            }
+        }
+
+        // Full-bleed genuine MapGenie WebView
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    object : WebView(ctx) {
+                        override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+                            if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+                                event.action == MotionEvent.ACTION_MOVE
+                            ) {
+                                onControllerUsed()
+                                val lx = event.getAxisValue(MotionEvent.AXIS_X)
+                                val ly = event.getAxisValue(MotionEvent.AXIS_Y)
+                                val rz = event.getAxisValue(MotionEvent.AXIS_RZ)
+                                val lTrigger = event.getAxisValue(MotionEvent.AXIS_LTRIGGER)
+                                val rTrigger = event.getAxisValue(MotionEvent.AXIS_RTRIGGER)
+
+                                stickX = if (abs(lx) > 0.14f) lx else 0f
+                                stickY = if (abs(ly) > 0.14f) ly else 0f
+                                zoomAxis = when {
+                                    abs(rTrigger - lTrigger) > 0.15f -> -(rTrigger - lTrigger)
+                                    abs(rz) > 0.18f -> rz
+                                    else -> 0f
+                                }
+                                return true
+                            }
+                            return super.onGenericMotionEvent(event)
+                        }
+                    }.apply {
+                        setBackgroundColor(android.graphics.Color.parseColor("#0A0B0E"))
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            loadWithOverviewMode = true
+                            useWideViewPort = true
+                            builtInZoomControls = true
+                            displayZoomControls = false
+                            cacheMode = WebSettings.LOAD_DEFAULT
+                            mediaPlaybackRequiresUserGesture = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            userAgentString = settings.userAgentString.replace("; wv", "")
+                        }
+
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                        addJavascriptInterface(
+                            object {
+                                @JavascriptInterface
+                                fun onStorageSnapshot(json: String) {
+                                    if (json.length > 2) {
+                                        scope.launch {
+                                            onUpdateFilter { it.copy(savedWebStorageJson = json) }
+                                        }
+                                    }
+                                }
+
+                                @JavascriptInterface
+                                fun onMapUrlChanged(url: String) {
+                                    if (url.startsWith("https://mapgenie.io/")) {
+                                        scope.launch {
+                                            onUpdateFilter { it.copy(lastUrl = url) }
+                                        }
+                                    }
+                                }
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (active) game.accentColor else MapPointColors.Obsidian.copy(alpha = 0.88f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (active) game.accentColor else MapPointColors.BorderStrong
-                            )
-                        ) {
-                            Text(
-                                text = region.name,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) Color(0xFF140D05) else MapPointColors.InkPrimary
-                            )
+                            MapGenieBridge.JS_INTERFACE_NAME
+                        )
+
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                loadProgress = newProgress
+                            }
                         }
+
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean = false
+
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                isPageLoaded = false
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                view?.evaluateJavascript(
+                                    MapGenieBridge.buildBootstrapScript(filterState.savedWebStorageJson),
+                                    null
+                                )
+                                isPageLoaded = true
+                                CookieManager.getInstance().flush()
+                            }
+                        }
+
+                        webViewRef = this
+                        val startUrl = filterState.lastUrl
+                            .takeIf { it.startsWith("https://mapgenie.io/${game.mapGenieSlug}") }
+                            ?: game.mapGenieUrl
+                        loadUrl(startUrl)
                     }
                 }
-            }
+            )
 
-            if (loadProgress in 1..99) {
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { loadProgress / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape),
-                    color = game.accentColor,
-                    trackColor = MapPointColors.SurfaceElevated
-                )
-            }
-        }
-
-        // Initial loading backdrop until map paints
-        AnimatedVisibility(
-            visible = !isPageLoaded && loadProgress < 35,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MapPointColors.SurfaceDark.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, MapPointColors.BorderStrong)
+            // Controller Crosshair Reticle (shown ONLY when a gamepad is active)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isControllerActive,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.Center)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.5.dp,
-                        color = game.accentColor
-                    )
-                    Text(
-                        text = "Loading ${game.regionName}…",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MapPointColors.InkPrimary
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(MapPointColors.AmberAccent)
                     )
                 }
             }
-        }
 
-        // Compact Zoom Controls on Bottom-Right (great for touch & quick access)
-        if (!showFilterDrawer) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = if (isControllerActive) 56.dp else 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Initial loading indicator
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !isPageLoaded && loadProgress < 35,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.Center)
             ) {
                 Surface(
-                    onClick = {
-                        webViewRef?.evaluateJavascript("window.__mapPointZoom && window.__mapPointZoom(0.85);", null)
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    color = MapPointColors.Obsidian.copy(alpha = 0.88f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MapPointColors.SurfaceDark.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, MapPointColors.BorderStrong)
                 ) {
-                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Zoom In", tint = MapPointColors.InkPrimary)
-                    }
-                }
-                Surface(
-                    onClick = {
-                        webViewRef?.evaluateJavascript("window.__mapPointZoom && window.__mapPointZoom(-0.85);", null)
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    color = MapPointColors.Obsidian.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, MapPointColors.BorderStrong)
-                ) {
-                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Zoom Out", tint = MapPointColors.InkPrimary)
-                    }
-                }
-            }
-        }
-
-        // Controller Hint Bar along bottom when gamepad is active
-        AnimatedVisibility(
-            visible = isControllerActive && !showFilterDrawer,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MapPointColors.Obsidian.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ControllerHintPill("LS", "Pan")
-                    ControllerHintPill("LB/RB", "Zoom")
-                    ControllerHintPill("A", "Select Pin", game.accentColor)
-                    ControllerHintPill("X", "Filters", game.accentColor)
-                    ControllerHintPill("B", "Hub")
-                }
-            }
-        }
-
-        // Dimmed backdrop scrim when Filter Drawer is open (tap outside to close)
-        AnimatedVisibility(
-            visible = showFilterDrawer,
-            enter = fadeIn(tween(240)),
-            exit = fadeOut(tween(200))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x9905070B))
-                    .clickable { showFilterDrawer = false }
-            )
-        }
-
-        // Native Controller-Friendly & Touch-Friendly Persistent Filter Drawer
-        AnimatedVisibility(
-            visible = showFilterDrawer,
-            enter = slideInHorizontally(
-                initialOffsetX = { it },
-                animationSpec = tween(280, easing = FastOutSlowInEasing)
-            ) + fadeIn(tween(220)),
-            exit = slideOutHorizontally(
-                targetOffsetX = { it },
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180)),
-            modifier = Modifier.align(Alignment.CenterEnd)
-        ) {
-            MapFilterPanel(
-                game = game,
-                filterState = filterState,
-                discoveredCategories = discoveredCategories,
-                onUpdateFilter = onUpdateFilter,
-                onClearFilters = onClearFilters,
-                onClose = { showFilterDrawer = false }
-            )
-        }
-    }
-}
-
-@Composable
-fun MapFilterPanel(
-    game: GameMapEntry,
-    filterState: SavedGameFilterState,
-    discoveredCategories: List<String>,
-    onUpdateFilter: ((SavedGameFilterState) -> SavedGameFilterState) -> Unit,
-    onClearFilters: () -> Unit,
-    onClose: () -> Unit
-) {
-    var localSearch by remember(filterState.searchQuery) { mutableStateOf(filterState.searchQuery) }
-
-    val extraLiveCategories = remember(discoveredCategories, game.categories) {
-        val presetNames = game.categories.map { it.label.lowercase() }.toSet()
-        discoveredCategories.filter { it.lowercase() !in presetNames }.take(18)
-    }
-
-    val groupedPresets = remember(game.categories) {
-        game.categories.groupBy { it.group }
-    }
-
-    val allShown = !filterState.isHideAllBase && filterState.disabledItems.isEmpty()
-    val allHidden = filterState.isHideAllBase && filterState.enabledItems.isEmpty()
-
-    Surface(
-        modifier = Modifier
-            .fillMaxHeight()
-            .fillMaxWidth(0.86f)
-            .padding(top = 0.dp),
-        color = MapPointColors.SurfaceDark,
-        border = BorderStroke(1.dp, MapPointColors.BorderStrong),
-        shadowElevation = 16.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Drawer Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Map Filters",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MapPointColors.InkPrimary
-                    )
-                    Text(
-                        text = "Saved automatically for ${game.title}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MapPointColors.InkSecondary
-                    )
-                }
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Filters",
-                        tint = MapPointColors.InkPrimary
-                    )
-                }
-            }
-
-            // Progress Tracker Card
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MapPointColors.SurfaceElevated,
-                border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Markers Found (Saved)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MapPointColors.InkPrimary
-                    )
-                    Text(
-                        text = "${filterState.foundCount} Found",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MapPointColors.SuccessGreen
-                    )
-                }
-            }
-
-            // Prominent Show All / Hide All / Hide Found Controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    onClick = { onUpdateFilter { it.showAll() } },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (allShown) game.accentColor else MapPointColors.SurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (allShown) game.accentColor else MapPointColors.BorderStrong
-                    )
-                ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Visibility,
-                            contentDescription = null,
-                            tint = if (allShown) Color(0xFF140E04) else MapPointColors.InkPrimary,
-                            modifier = Modifier.size(14.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MapPointColors.AmberAccent
                         )
-                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Show All",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (allShown) Color(0xFF140E04) else MapPointColors.InkPrimary
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = { onUpdateFilter { it.hideAll() } },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (allHidden) game.accentColor else MapPointColors.SurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (allHidden) game.accentColor else MapPointColors.BorderStrong
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = null,
-                            tint = if (allHidden) Color(0xFF140E04) else MapPointColors.InkPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "Hide All",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (allHidden) Color(0xFF140E04) else MapPointColors.InkPrimary
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = { onUpdateFilter { it.copy(hideFound = !it.hideFound) } },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (filterState.hideFound) MapPointColors.SuccessGreen.copy(alpha = 0.18f) else MapPointColors.SurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.BorderStrong
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.InkPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "Hide Found",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.InkPrimary
-                        )
-                    }
-                }
-            }
-
-            // Search Box (persisted!)
-            OutlinedTextField(
-                value = localSearch,
-                onValueChange = { value ->
-                    localSearch = value
-                    onUpdateFilter { it.copy(searchQuery = value) }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search markers (e.g. Bank)…") },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = MapPointColors.InkSecondary)
-                },
-                trailingIcon = {
-                    if (localSearch.isNotEmpty()) {
-                        IconButton(onClick = {
-                            localSearch = ""
-                            onUpdateFilter { it.copy(searchQuery = "") }
-                        }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = game.accentColor,
-                    unfocusedBorderColor = MapPointColors.BorderStrong,
-                    focusedContainerColor = MapPointColors.SurfaceElevated,
-                    unfocusedContainerColor = MapPointColors.SurfaceElevated
-                )
-            )
-
-            // Hide Found Toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MapPointColors.SurfaceElevated)
-                    .clickable {
-                        onUpdateFilter { it.copy(hideFound = !it.hideFound) }
-                    }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.VisibilityOff,
-                        contentDescription = null,
-                        tint = MapPointColors.InkSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "Hide Found Markers",
+                            text = "Loading ${game.regionName}…",
                             style = MaterialTheme.typography.titleMedium,
                             color = MapPointColors.InkPrimary
                         )
-                        Text(
-                            text = "Keep completed collectibles out of sight",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MapPointColors.InkMuted
-                        )
-                    }
-                }
-                Switch(
-                    checked = filterState.hideFound,
-                    onCheckedChange = { checked ->
-                        onUpdateFilter { it.copy(hideFound = checked) }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF140E04),
-                        checkedTrackColor = game.accentColor
-                    )
-                )
-            }
-
-            HorizontalDivider(color = MapPointColors.BorderSubtle)
-
-            Text(
-                text = "TAP CATEGORY TITLE TO HIDE/SHOW GROUP · TAP ITEM TO HIGHLIGHT",
-                style = MaterialTheme.typography.labelSmall,
-                color = MapPointColors.InkMuted
-            )
-
-            // Grouped Categories List
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
-            ) {
-                groupedPresets.forEach { (groupName, groupItems) ->
-                    val itemLabels = groupItems.map { it.label }
-                    val visibleCount = itemLabels.count { filterState.isItemVisible(it) }
-                    val groupActive = visibleCount > 0
-
-                    item(key = "group_$groupName") {
-                        CategoryGroupHeaderRow(
-                            title = groupName,
-                            visibleCount = visibleCount,
-                            totalCount = groupItems.size,
-                            isActive = groupActive,
-                            accentColor = game.accentColor,
-                            onToggleGroup = {
-                                onUpdateFilter { it.toggleGroup(itemLabels) }
-                            }
-                        )
-                    }
-
-                    items(groupItems, key = { it.id }) { cat ->
-                        val isHighlighted = filterState.isItemVisible(cat.label)
-                        CategoryToggleRow(
-                            label = cat.label,
-                            iconKey = cat.iconKey,
-                            selected = isHighlighted,
-                            accentColor = cat.color,
-                            onToggle = {
-                                onUpdateFilter { it.toggleItem(cat.label) }
-                            },
-                            onSoloOnly = {
-                                onUpdateFilter { it.soloItem(cat.label) }
-                            }
-                        )
-                    }
-                }
-
-                if (extraLiveCategories.isNotEmpty()) {
-                    val liveVisibleCount = extraLiveCategories.count { filterState.isItemVisible(it) }
-                    item(key = "group_live_discovered") {
-                        Spacer(Modifier.height(4.dp))
-                        CategoryGroupHeaderRow(
-                            title = "Live Map Categories",
-                            visibleCount = liveVisibleCount,
-                            totalCount = extraLiveCategories.size,
-                            isActive = liveVisibleCount > 0,
-                            accentColor = game.accentColor,
-                            onToggleGroup = {
-                                onUpdateFilter { it.toggleGroup(extraLiveCategories) }
-                            }
-                        )
-                    }
-                    items(extraLiveCategories, key = { "live_$it" }) { liveName ->
-                        val isHighlighted = filterState.isItemVisible(liveName)
-                        CategoryToggleRow(
-                            label = liveName,
-                            iconKey = "collectible",
-                            selected = isHighlighted,
-                            accentColor = game.accentColor,
-                            onToggle = {
-                                onUpdateFilter { it.toggleItem(liveName) }
-                            },
-                            onSoloOnly = {
-                                onUpdateFilter { it.soloItem(liveName) }
-                            }
-                        )
                     }
                 }
             }
 
-            // Bottom Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Controller Hint Bar along bottom when gamepad is active
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isControllerActive,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 10.dp)
             ) {
-                OutlinedButton(
-                    onClick = onClearFilters,
-                    modifier = Modifier.weight(1f),
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MapPointColors.Obsidian.copy(alpha = 0.90f),
                     border = BorderStroke(1.dp, MapPointColors.BorderStrong)
                 ) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Reset")
-                }
-                Button(
-                    onClick = onClose,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = game.accentColor,
-                        contentColor = Color(0xFF140E04)
-                    )
-                ) {
-                    Text("Done", fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ControllerHintPill("LS", "Pan")
+                        ControllerHintPill("LB/RB", "Zoom")
+                        ControllerHintPill("A", "Select")
+                        ControllerHintPill("X", "Sidebar")
+                        ControllerHintPill("B", "Hub")
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CategoryGroupHeaderRow(
-    title: String,
-    visibleCount: Int,
-    totalCount: Int,
-    isActive: Boolean,
-    accentColor: Color,
-    onToggleGroup: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggleGroup)
-            .padding(horizontal = 4.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = if (isActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                contentDescription = if (isActive) "Hide category" else "Show category",
-                tint = if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = title.uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                color = if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted
-            )
-        }
-
-        Text(
-            text = "$visibleCount/$totalCount",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted
-        )
-    }
-}
-
-@Composable
-private fun CategoryToggleRow(
-    label: String,
-    iconKey: String,
-    selected: Boolean,
-    accentColor: Color,
-    onToggle: () -> Unit,
-    onSoloOnly: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color.Transparent else Color.Transparent)
-            .clickable(onClick = onToggle)
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = CategoryIcons.resolve(iconKey),
-                contentDescription = null,
-                tint = if (selected) accentColor else accentColor.copy(alpha = 0.35f),
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                color = if (selected) MapPointColors.InkPrimary else MapPointColors.InkMuted,
-                textDecoration = if (selected) TextDecoration.None else TextDecoration.LineThrough,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Surface(
-            onClick = onSoloOnly,
-            shape = RoundedCornerShape(5.dp),
-            color = MapPointColors.SurfaceInteractive,
-            border = BorderStroke(1.dp, MapPointColors.BorderStrong)
-        ) {
-            Text(
-                text = "Only",
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MapPointColors.InkPrimary
-            )
         }
     }
 }

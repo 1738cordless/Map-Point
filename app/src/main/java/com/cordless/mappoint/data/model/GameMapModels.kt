@@ -49,6 +49,7 @@ data class SavedGameFilterState(
     val searchQuery: String = "",
     val hideFound: Boolean = false,
     val foundMarkers: List<String> = emptyList(),
+    val savedWebStorageJson: String = "",
     val lastUrl: String = "",
     val lastOpenedEpochMs: Long = 0L
 ) {
