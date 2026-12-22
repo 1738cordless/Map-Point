@@ -12,25 +12,43 @@ data class NativeMapPin(
 )
 
 object NativeMapMarkers {
-    fun markersFor(gameId: String, subRegionId: String? = null): List<NativeMapPin> = when (gameId) {
-        "gta-6" -> Gta6DatasetLoader.pins.ifEmpty { gta6Pins }
-        "borderlands-3" -> when (subRegionId?.lowercase()) {
-            "pandora" -> bl3PandoraPins
-            "promethea" -> bl3PrometheaPins
-            "athenas" -> bl3AthenasPins
-            "eden-6" -> bl3Eden6Pins
-            "nekrotafeyo" -> bl3NekrotafeyoPins
-            else -> bl3PandoraPins + bl3PrometheaPins + bl3AthenasPins + bl3Eden6Pins + bl3NekrotafeyoPins
+    fun markersFor(gameId: String, subRegionId: String? = null): List<NativeMapPin> {
+        val game = CuratedGameCatalog.findById(gameId)
+        if (game != null) {
+            if (subRegionId != null && game.subRegions.isNotEmpty()) {
+                val sr = game.subRegions.firstOrNull { it.id.equals(subRegionId, ignoreCase = true) }
+                if (sr != null && sr.datasetKey.isNotBlank()) {
+                    MapGenieDatasetLoader.load(sr.datasetKey)?.pins?.takeIf { it.isNotEmpty() }?.let { return it }
+                }
+            } else if (subRegionId == null && game.subRegions.isNotEmpty()) {
+                val combined = game.subRegions.flatMap { sr ->
+                    MapGenieDatasetLoader.load(sr.datasetKey)?.pins.orEmpty()
+                }
+                if (combined.isNotEmpty()) return combined
+            } else if (game.datasetKey.isNotBlank()) {
+                MapGenieDatasetLoader.load(game.datasetKey)?.pins?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
         }
-        "sunset-overdrive" -> sunsetOverdrivePins
-        "minecraft-dungeons-2" -> mcd2Pins
-        "mortal-shell-2" -> mortalShell2Pins
-        "skull-and-bones" -> skullAndBonesPins
-        "gotham-knights" -> gothamKnightsPins
-        "dying-light" -> dyingLight1Pins
-        "dying-light-2" -> dyingLight2Pins
-        "sons-of-the-forest" -> sonsOfTheForestPins
-        else -> emptyList()
+        return when (gameId) {
+            "gta-6" -> Gta6DatasetLoader.pins.ifEmpty { gta6Pins }
+            "borderlands-3" -> when (subRegionId?.lowercase()) {
+                "pandora" -> bl3PandoraPins
+                "promethea" -> bl3PrometheaPins
+                "athenas" -> bl3AthenasPins
+                "eden-6" -> bl3Eden6Pins
+                "nekrotafeyo" -> bl3NekrotafeyoPins
+                else -> bl3PandoraPins + bl3PrometheaPins + bl3AthenasPins + bl3Eden6Pins + bl3NekrotafeyoPins
+            }
+            "sunset-overdrive" -> sunsetOverdrivePins
+            "minecraft-dungeons-2" -> mcd2Pins
+            "mortal-shell-2" -> mortalShell2Pins
+            "skull-and-bones" -> skullAndBonesPins
+            "gotham-knights" -> gothamKnightsPins
+            "dying-light" -> dyingLight1Pins
+            "dying-light-2" -> dyingLight2Pins
+            "sons-of-the-forest" -> sonsOfTheForestPins
+            else -> emptyList()
+        }
     }
 
     // Coordinates calibrated directly to the genuine 4x4 z=11 MapGenie Leonida map (map_preview_gta6.jpg)

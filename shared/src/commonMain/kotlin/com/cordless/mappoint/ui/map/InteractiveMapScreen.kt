@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cordless.mappoint.data.model.GameMapEntry
 import com.cordless.mappoint.data.model.MapCategoryPreset
+import com.cordless.mappoint.data.model.MapGenieDatasetLoader
 import com.cordless.mappoint.data.model.NativeMapMarkers
 import com.cordless.mappoint.data.model.NativeMapPin
 import com.cordless.mappoint.data.model.SavedGameFilterState
@@ -133,8 +134,10 @@ private data class ResolvedPin(
     val pin: NativeMapPin,
     val iconKey: String,
     val color: Color,
-    val spriteCol: Int,
-    val spriteRow: Int
+    val spriteX: Int,
+    val spriteY: Int,
+    val spriteW: Int,
+    val spriteH: Int
 )
 
 private data class CategoryCell(
@@ -195,22 +198,29 @@ fun InteractiveMapScreen(
         if (game.subRegions.isEmpty()) null
         else game.subRegions.firstOrNull { it.id == filterState.activeSubRegionId } ?: game.subRegions.first()
     }
+    val activeDatasetKey = activeSubRegion?.datasetKey?.takeIf { it.isNotBlank() } ?: game.datasetKey
+    val activeDataset = remember(activeDatasetKey) { MapGenieDatasetLoader.load(activeDatasetKey) }
+    val activeCategories = remember(game.id, activeDataset) {
+        activeDataset?.categories?.ifEmpty { game.categories } ?: game.categories
+    }
     val activeMapRes = activeSubRegion?.mapPreviewRes?.takeIf { it.isNotBlank() } ?: game.mapPreviewRes
     val activeRegionDisplayName = activeSubRegion?.name ?: game.regionName
 
     val baseMapBitmap = rememberAppImageBitmap(activeMapRes)
     val atlasBitmap = game.atlasRes?.let { rememberAppImageBitmap(it) }
 
-    val allResolvedPins = remember(game.id, activeSubRegion?.id) {
-        val catMap = game.categories.associateBy { it.label.lowercase() }
+    val allResolvedPins = remember(game.id, activeSubRegion?.id, activeCategories) {
+        val catMap = activeCategories.associateBy { it.label.lowercase() }
         NativeMapMarkers.markersFor(game.id, activeSubRegion?.id).map { pin ->
             val meta = catMap[pin.categoryLabel.lowercase()]
             ResolvedPin(
                 pin = pin,
                 iconKey = meta?.iconKey ?: "collectible",
                 color = meta?.color ?: MapPointColors.AmberAccent,
-                spriteCol = meta?.spriteCol ?: -1,
-                spriteRow = meta?.spriteRow ?: -1
+                spriteX = meta?.spriteX ?: -1,
+                spriteY = meta?.spriteY ?: -1,
+                spriteW = meta?.spriteW ?: 0,
+                spriteH = meta?.spriteH ?: 0
             )
         }
     }
@@ -243,11 +253,11 @@ fun InteractiveMapScreen(
     var collapsedSections by remember(game.id) { mutableStateOf(emptySet<String>()) }
 
     // Build authentic MapGenie 2-Column Section -> Group -> CategoryPair hierarchy!
-    val filterRows = remember(game.categories, allResolvedPins, filterState, foundSet, collapsedSections) {
+    val filterRows = remember(activeCategories, allResolvedPins, filterState, foundSet, collapsedSections) {
         val q = filterState.searchQuery.trim().lowercase()
         val pinsByCat = allResolvedPins.groupBy { it.pin.categoryLabel.lowercase() }
         buildList {
-            game.categories.groupBy { it.section }.forEach { (sectionName, sectionCats) ->
+            activeCategories.groupBy { it.section }.forEach { (sectionName, sectionCats) ->
                 val matchingInSection = if (q.isEmpty()) sectionCats else sectionCats.filter {
                     it.label.lowercase().contains(q) || it.group.lowercase().contains(q)
                 }
@@ -289,8 +299,9 @@ fun InteractiveMapScreen(
     // Bumped ONLY when a new async tile finishes decoding on IO thread
     var tileRedrawVersion by remember { mutableIntStateOf(0) }
 
-    // Silky GPU camera state (zoom up to 24x for street-level z=16 tiles!)
-    val maxZoom = if (game.tileBaseUrl != null) 24f else 5.0f
+    // Silky GPU camera state (zoom up to 24x for street-level z=16 tiles on ALL MapGenie maps!)
+    val hasLiveTiles = activeDataset?.tilePattern != null || game.tileBaseUrl != null
+    val maxZoom = if (hasLiveTiles) 24f else 6.0f
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember { mutableFloatStateOf(1.25f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
@@ -617,7 +628,17 @@ fun InteractiveMapScreen(
     val isNight = filterState.nightMode && game.nightTileBaseUrl != null
     val baseBorderColor = activeSubRegion?.mapBorderColor ?: game.mapBorderColor
     val activeBorderColor = if (isNight) (game.nightBorderColor ?: baseBorderColor) else baseBorderColor
-    val activeTileUrl = if (isNight) game.nightTileBaseUrl else (activeSubRegion?.tileBaseUrl ?: game.tileBaseUrl)
+    val activeTilePattern = if (isNight) {
+        game.nightTileBaseUrl
+    } else {
+        activeDataset?.tilePattern ?: activeSubRegion?.tileBaseUrl ?: game.tileBaseUrl
+    }
+    val tileBaseZ = activeDataset?.baseZ ?: 11
+    val tileOriginX = activeDataset?.originX ?: 1018
+    val tileOriginY = activeDataset?.originY ?: 1018
+    val tileGridCols = activeDataset?.gridCols ?: 4
+    val tileGridRows = activeDataset?.gridRows ?: 4
+    val tileMaxZ = activeDataset?.maxZ ?: game.maxTileZoom
     val tileNamespace = "${game.id}_${activeSubRegion?.id ?: "main"}_${if (isNight) "night" else "day"}"
 
     val pinRadiusPx = with(density) { 14.dp.toPx() }
@@ -637,7 +658,7 @@ fun InteractiveMapScreen(
                     val vw = viewportSize.width.toFloat()
                     val vh = viewportSize.height.toFloat()
                     if (vw > 0f && vh > 0f) {
-                        val nextZoom = (zoom * zoomFactor).coerceIn(1.0f, 12.0f)
+                        val nextZoom = (zoom * zoomFactor).coerceIn(0.65f, maxZoom)
                         val ratio = nextZoom / zoom
                         val cx = vw / 2f
                         val cy = vh / 2f
@@ -692,7 +713,7 @@ fun InteractiveMapScreen(
             val mapLeft = cx + panOffset.x - scaledW / 2f
             val mapTop = cy + panOffset.y - scaledH / 2f
 
-            // 1. Instant frame-1 bundled base map (sub-pixel floating-point transform — ZERO jitter!)
+            // 1. Instant frame-1 bundled base map (FilterQuality.High + sub-pixel transform — ZERO jitter!)
             if (bmp != null && !isNight) {
                 withTransform({
                     translate(left = mapLeft, top = mapTop)
@@ -704,43 +725,49 @@ fun InteractiveMapScreen(
                         srcSize = IntSize(bmp.width, bmp.height),
                         dstOffset = IntOffset.Zero,
                         dstSize = IntSize(bmp.width, bmp.height),
-                        filterQuality = FilterQuality.Medium
+                        filterQuality = FilterQuality.High
                     )
                 }
             }
 
-            // 2. Live high-res MapGenie XYZ slippy tile streaming (z = 11..16 street-level crispness!)
-            if (activeTileUrl != null && (isNight || scaledW > 1100f)) {
-                val rawZ = 11 + floor(ln((scaledW / 1024f).coerceAtLeast(1f)) / ln(2f)).toInt()
-                val targetZ = rawZ.coerceIn(11, game.maxTileZoom)
-                val zScale = 1 shl (targetZ - 11)
-                val gridCount = 4 * zScale
-                val originIdx = 1018 * zScale
-                val tileScreenW = scaledW / gridCount
-                val tileScreenH = scaledH / gridCount
+            // 2. Zero-flash Pyramidal MapGenie slippy tile streaming (z = baseZ..maxZ, FilterQuality.High!)
+            if (activeTilePattern != null && (isNight || scaledW > 820f)) {
+                val basePixelWidth = (tileGridCols * 256f).coerceAtLeast(512f)
+                // Kick in sharper tiles slightly earlier (0.78x) so roads & text stay razor crisp
+                val rawZ = tileBaseZ + floor(ln((scaledW / (basePixelWidth * 0.78f)).coerceAtLeast(1f)) / ln(2f)).toInt()
+                val targetZ = rawZ.coerceIn(tileBaseZ, tileMaxZ)
+                val zScale = 1 shl (targetZ - tileBaseZ)
+                val totalCols = tileGridCols * zScale
+                val totalRows = tileGridRows * zScale
+                val originXAtZ = tileOriginX * zScale
+                val originYAtZ = tileOriginY * zScale
+                val tileScreenW = scaledW / totalCols
+                val tileScreenH = scaledH / totalRows
 
-                val minCol = floor((-mapLeft) / tileScreenW).toInt().coerceIn(0, gridCount - 1)
-                val maxCol = ceil((vw - mapLeft) / tileScreenW).toInt().coerceIn(0, gridCount - 1)
-                val minRow = floor((-mapTop) / tileScreenH).toInt().coerceIn(0, gridCount - 1)
-                val maxRow = ceil((vh - mapTop) / tileScreenH).toInt().coerceIn(0, gridCount - 1)
+                val minCol = floor((-mapLeft) / tileScreenW).toInt().coerceIn(0, totalCols - 1)
+                val maxCol = ceil((vw - mapLeft) / tileScreenW).toInt().coerceIn(0, totalCols - 1)
+                val minRow = floor((-mapTop) / tileScreenH).toInt().coerceIn(0, totalRows - 1)
+                val maxRow = ceil((vh - mapTop) / tileScreenH).toInt().coerceIn(0, totalRows - 1)
 
                 for (r in minRow..maxRow) {
                     for (c in minCol..maxCol) {
+                        val absTx = originXAtZ + c
+                        val absTy = originYAtZ + r
+                        val screenX = mapLeft + c * tileScreenW
+                        val screenY = mapTop + r * tileScreenH
+
                         val tileBmp = tileCache.getTile(
                             cacheNamespace = tileNamespace,
-                            baseUrl = activeTileUrl,
+                            tilePattern = activeTilePattern,
                             z = targetZ,
-                            row = originIdx + r,
-                            col = originIdx + c,
+                            tx = absTx,
+                            ty = absTy,
                             scope = scope,
                             onTileReady = { v -> tileRedrawVersion = v }
                         )
                         if (tileBmp != null) {
-                            val tx = mapLeft + c * tileScreenW
-                            val ty = mapTop + r * tileScreenH
                             withTransform({
-                                translate(left = tx, top = ty)
-                                // +0.6px overlap eliminates hairline seam gaps between adjacent tiles
+                                translate(left = screenX, top = screenY)
                                 scale(
                                     scaleX = (tileScreenW + 0.6f) / tileBmp.width.toFloat(),
                                     scaleY = (tileScreenH + 0.6f) / tileBmp.height.toFloat(),
@@ -753,8 +780,45 @@ fun InteractiveMapScreen(
                                     srcSize = IntSize(tileBmp.width, tileBmp.height),
                                     dstOffset = IntOffset.Zero,
                                     dstSize = IntSize(tileBmp.width, tileBmp.height),
-                                    filterQuality = FilterQuality.Medium
+                                    filterQuality = FilterQuality.High
                                 )
+                            }
+                        } else {
+                            // PYRAMIDAL FALLBACK: keep crisp parent tile visible while child tile loads -> ZERO flashing!
+                            var parentZ = targetZ - 1
+                            while (parentZ >= tileBaseZ) {
+                                val shift = targetZ - parentZ
+                                val pTx = absTx shr shift
+                                val pTy = absTy shr shift
+                                val parentBmp = tileCache.peekCachedTile(tileNamespace, parentZ, pTx, pTy)
+                                if (parentBmp != null) {
+                                    val subDiv = 1 shl shift
+                                    val subCol = absTx - (pTx shl shift)
+                                    val subRow = absTy - (pTy shl shift)
+                                    val srcW = (parentBmp.width / subDiv).coerceAtLeast(1)
+                                    val srcH = (parentBmp.height / subDiv).coerceAtLeast(1)
+                                    val srcX = (subCol * srcW).coerceIn(0, (parentBmp.width - srcW).coerceAtLeast(0))
+                                    val srcY = (subRow * srcH).coerceIn(0, (parentBmp.height - srcH).coerceAtLeast(0))
+                                    withTransform({
+                                        translate(left = screenX, top = screenY)
+                                        scale(
+                                            scaleX = (tileScreenW + 0.6f) / srcW.toFloat(),
+                                            scaleY = (tileScreenH + 0.6f) / srcH.toFloat(),
+                                            pivot = Offset.Zero
+                                        )
+                                    }) {
+                                        drawImage(
+                                            image = parentBmp,
+                                            srcOffset = IntOffset(srcX, srcY),
+                                            srcSize = IntSize(srcW, srcH),
+                                            dstOffset = IntOffset.Zero,
+                                            dstSize = IntSize(srcW, srcH),
+                                            filterQuality = FilterQuality.High
+                                        )
+                                    }
+                                    break
+                                }
+                                parentZ--
                             }
                         }
                     }
@@ -773,7 +837,7 @@ fun InteractiveMapScreen(
                 val isFound = rp.pin.id.lowercase() in foundSet
                 val alpha = if (isFound) 0.40f else 1f
 
-                if (atlas != null && rp.spriteCol >= 0 && rp.spriteRow >= 0) {
+                if (atlas != null && rp.spriteX >= 0 && rp.spriteY >= 0 && rp.spriteW > 0 && rp.spriteH > 0) {
                     val iconPx = ((if (isSelected) 34.dp else 26.dp).toPx()).roundToInt()
                     val half = iconPx / 2
                     if (isSelected) {
@@ -791,12 +855,12 @@ fun InteractiveMapScreen(
                     }
                     drawImage(
                         image = atlas,
-                        srcOffset = IntOffset(rp.spriteCol * ATLAS_CELL_PX, rp.spriteRow * ATLAS_CELL_PX),
-                        srcSize = IntSize(ATLAS_CELL_PX, ATLAS_CELL_PX),
+                        srcOffset = IntOffset(rp.spriteX, rp.spriteY),
+                        srcSize = IntSize(rp.spriteW, rp.spriteH),
                         dstOffset = IntOffset(px.roundToInt() - half, py.roundToInt() - half),
                         dstSize = IntSize(iconPx, iconPx),
                         alpha = alpha,
-                        filterQuality = FilterQuality.Medium
+                        filterQuality = FilterQuality.High
                     )
                     if (isFound) {
                         drawCircle(
@@ -1213,8 +1277,10 @@ fun InteractiveMapScreen(
                         ) {
                             SpriteOrBlipIcon(
                                 atlasBitmap = atlasBitmap,
-                                spriteCol = rp.spriteCol,
-                                spriteRow = rp.spriteRow,
+                                spriteX = rp.spriteX,
+                                spriteY = rp.spriteY,
+                                spriteW = rp.spriteW,
+                                spriteH = rp.spriteH,
                                 iconKey = rp.iconKey,
                                 color = rp.color,
                                 sizeDp = 28
@@ -1772,8 +1838,10 @@ fun InteractiveMapScreen(
                                 ) {
                                     SpriteOrBlipIcon(
                                         atlasBitmap = atlasBitmap,
-                                        spriteCol = rp.spriteCol,
-                                        spriteRow = rp.spriteRow,
+                                        spriteX = rp.spriteX,
+                                        spriteY = rp.spriteY,
+                                        spriteW = rp.spriteW,
+                                        spriteH = rp.spriteH,
                                         iconKey = rp.iconKey,
                                         color = rp.color,
                                         sizeDp = 22,
@@ -1836,8 +1904,10 @@ private fun MapGenieCategoryCell(
     ) {
         SpriteOrBlipIcon(
             atlasBitmap = atlasBitmap,
-            spriteCol = preset.spriteCol,
-            spriteRow = preset.spriteRow,
+            spriteX = preset.spriteX,
+            spriteY = preset.spriteY,
+            spriteW = preset.spriteW,
+            spriteH = preset.spriteH,
             iconKey = preset.iconKey,
             color = preset.color,
             sizeDp = 17,
@@ -1867,23 +1937,25 @@ private fun MapGenieCategoryCell(
 @Composable
 private fun SpriteOrBlipIcon(
     atlasBitmap: ImageBitmap?,
-    spriteCol: Int,
-    spriteRow: Int,
+    spriteX: Int,
+    spriteY: Int,
+    spriteW: Int,
+    spriteH: Int,
     iconKey: String,
     color: Color,
     sizeDp: Int,
     alpha: Float = 1f
 ) {
     Canvas(modifier = Modifier.size(sizeDp.dp)) {
-        if (atlasBitmap != null && spriteCol >= 0 && spriteRow >= 0) {
+        if (atlasBitmap != null && spriteX >= 0 && spriteY >= 0 && spriteW > 0 && spriteH > 0) {
             drawImage(
                 image = atlasBitmap,
-                srcOffset = IntOffset(spriteCol * ATLAS_CELL_PX, spriteRow * ATLAS_CELL_PX),
-                srcSize = IntSize(ATLAS_CELL_PX, ATLAS_CELL_PX),
+                srcOffset = IntOffset(spriteX, spriteY),
+                srcSize = IntSize(spriteW, spriteH),
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                 alpha = alpha,
-                filterQuality = FilterQuality.Medium
+                filterQuality = FilterQuality.High
             )
         } else {
             with(GameBlipRenderer) {

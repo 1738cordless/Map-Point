@@ -31,10 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.FilterNone
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Minimize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -117,7 +116,7 @@ private fun createAppWindowIcon(): BitmapPainter {
 
 fun main() = application {
     val prefs = remember { DesktopPreferencesRepository() }
-    val updater = remember { DesktopAppUpdater(currentVersion = "1.3.0") }
+    val updater = remember { DesktopAppUpdater(currentVersion = "1.4.0") }
     val appIcon = remember { createAppWindowIcon() }
     val windowState = rememberWindowState(
         size = DpSize(1320.dp, 840.dp),
@@ -147,7 +146,7 @@ fun main() = application {
             val k = ev.key
             if (k == Key.F11 && ev.type == KeyEventType.KeyDown) {
                 windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
-                    WindowPlacement.Maximized
+                    WindowPlacement.Floating
                 } else {
                     WindowPlacement.Fullscreen
                 }
@@ -219,11 +218,11 @@ fun main() = application {
                     versionName = updater.currentVersion,
                     isControllerActive = isControllerActive,
                     onMinimize = { windowState.isMinimized = true },
-                    onToggleFullscreenBorderless = {
-                        windowState.placement = when (windowState.placement) {
-                            WindowPlacement.Floating -> WindowPlacement.Fullscreen
-                            WindowPlacement.Fullscreen -> WindowPlacement.Maximized // True Borderless Windowed
-                            WindowPlacement.Maximized -> WindowPlacement.Floating
+                    onToggleFullscreen = {
+                        windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
+                            WindowPlacement.Floating
+                        } else {
+                            WindowPlacement.Fullscreen
                         }
                     },
                     onClose = ::exitApplication
@@ -251,11 +250,10 @@ private fun WindowScope.IntegratedWindowTitleBar(
     versionName: String,
     isControllerActive: Boolean,
     onMinimize: () -> Unit,
-    onToggleFullscreenBorderless: () -> Unit,
+    onToggleFullscreen: () -> Unit,
     onClose: () -> Unit
 ) {
     val isFullscreen = windowState.placement == WindowPlacement.Fullscreen
-    val isBorderless = windowState.placement == WindowPlacement.Maximized
 
     Column(modifier = Modifier.fillMaxWidth().background(MapPointColors.Obsidian)) {
         Row(
@@ -338,23 +336,10 @@ private fun WindowScope.IntegratedWindowTitleBar(
                 )
 
                 WindowChromeButton(
-                    icon = when {
-                        isFullscreen -> Icons.Rounded.CropFree
-                        isBorderless -> Icons.Rounded.FilterNone
-                        else -> Icons.Rounded.Fullscreen
-                    },
-                    label = when {
-                        isFullscreen -> "Borderless"
-                        isBorderless -> "Windowed"
-                        else -> null
-                    },
-                    contentDescription = when {
-                        isFullscreen -> "Switch to Borderless"
-                        isBorderless -> "Restore Windowed"
-                        else -> "Fullscreen"
-                    },
+                    icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                    contentDescription = if (isFullscreen) "Exit Fullscreen" else "Fullscreen",
                     accentTint = isFullscreen,
-                    onClick = onToggleFullscreenBorderless
+                    onClick = onToggleFullscreen
                 )
 
                 WindowChromeButton(

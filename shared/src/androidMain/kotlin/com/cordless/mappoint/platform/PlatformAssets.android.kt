@@ -41,11 +41,7 @@ private fun decodeAndroidDrawable(context: Context, assetName: String): ImageBit
     val resId = context.resources.getIdentifier(assetName, "drawable", context.packageName)
     if (resId == 0) return null
     val opts = BitmapFactory.Options().apply {
-        inPreferredConfig = if (assetName.startsWith("atlas_") || assetName.startsWith("logo_")) {
-            Bitmap.Config.ARGB_8888
-        } else {
-            Bitmap.Config.RGB_565
-        }
+        inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     val bmp = BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
     if (bmp != null) {
@@ -73,7 +69,7 @@ actual fun rememberAppImageBitmap(assetName: String): ImageBitmap? {
 
 actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? {
     val opts = BitmapFactory.Options().apply {
-        inPreferredConfig = Bitmap.Config.RGB_565
+        inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }

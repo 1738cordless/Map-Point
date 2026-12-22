@@ -14,8 +14,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Cross-platform (Android + Windows Desktop) asynchronous slippy-tile streamer & 2-tier
- * (RAM LRU + Disk) cache for genuine MapGenie XYZ map tiles (`/{z}/{row_y}/{col_x}.jpg`).
+ * High-quality, zero-flash asynchronous slippy-tile streamer & 2-tier (420-tile RAM LRU + Disk) cache
+ * supporting any MapGenie URL pattern (`{z}/{y}/{x}.jpg` or `{z}/{x}/{y}.png`).
+ *
+ * Exposes [peekCachedTile] so the GPU Canvas can instantly render cropped parent-zoom tiles
+ * while child-zoom tiles stream in — eliminating tile flashing completely during zoom!
  */
 class SlippyTileCache(
     private val diskDir: File = defaultTileCacheDir()
@@ -25,11 +28,11 @@ class SlippyTileCache(
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
-    // Thread-safe access-ordered LRU holding up to 180 decoded tiles in RAM
+    // Access-ordered LRU holding up to 420 decoded tiles across zoom levels so parent tiles stay warm
     private val memoryLock = Any()
-    private val memoryCache = object : LinkedHashMap<String, ImageBitmap>(200, 0.75f, true) {
+    private val memoryCache = object : LinkedHashMap<String, ImageBitmap>(512, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
-            return size > 180
+            return size > 420
         }
     }
 
@@ -37,16 +40,27 @@ class SlippyTileCache(
     private val missing = Collections.synchronizedSet(HashSet<String>())
     private val versionCounter = AtomicInteger(0)
 
+    private fun tileKey(cacheNamespace: String, z: Int, tx: Int, ty: Int): String =
+        "${cacheNamespace}_${z}_${tx}_${ty}"
+
+    /** Non-blocking RAM lookup for instant pyramidal parent-tile fallback (zero flashes while zooming!). */
+    fun peekCachedTile(cacheNamespace: String, z: Int, tx: Int, ty: Int): ImageBitmap? {
+        val key = tileKey(cacheNamespace, z, tx, ty)
+        synchronized(memoryLock) {
+            return memoryCache[key]
+        }
+    }
+
     fun getTile(
         cacheNamespace: String,
-        baseUrl: String,
+        tilePattern: String,
         z: Int,
-        row: Int,
-        col: Int,
+        tx: Int,
+        ty: Int,
         scope: CoroutineScope,
         onTileReady: (Int) -> Unit
     ): ImageBitmap? {
-        val key = "${cacheNamespace}_${z}_${row}_${col}"
+        val key = tileKey(cacheNamespace, z, tx, ty)
         synchronized(memoryLock) {
             memoryCache[key]?.let { return it }
         }
@@ -54,16 +68,24 @@ class SlippyTileCache(
 
         scope.launch(Dispatchers.IO) {
             try {
-                val diskFile = File(diskDir, "$key.jpg")
+                val ext = if (tilePattern.endsWith(".png", ignoreCase = true)) "png" else "jpg"
+                val diskFile = File(diskDir, "$key.$ext")
                 var bytes: ByteArray? = if (diskFile.exists() && diskFile.length() > 128L) {
                     runCatching { diskFile.readBytes() }.getOrNull()
                 } else null
 
                 if (bytes == null) {
-                    val url = "$baseUrl/$z/$row/$col.jpg"
+                    val url = if (tilePattern.contains("{z}")) {
+                        tilePattern
+                            .replace("{z}", z.toString())
+                            .replace("{x}", tx.toString())
+                            .replace("{y}", ty.toString())
+                    } else {
+                        "$tilePattern/$z/$ty/$tx.jpg"
+                    }
                     val req = Request.Builder()
                         .url(url)
-                        .header("User-Agent", "MapPoint/1.2")
+                        .header("User-Agent", "MapPoint/1.4")
                         .build()
                     client.newCall(req).execute().use { resp ->
                         if (resp.isSuccessful) {

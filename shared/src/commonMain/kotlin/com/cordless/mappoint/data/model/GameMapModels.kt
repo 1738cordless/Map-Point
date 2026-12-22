@@ -10,7 +10,8 @@ data class MapSubRegion(
     val url: String,
     val mapPreviewRes: String = "",
     val mapBorderColor: Color = Color(0xFF0A0B0E),
-    val tileBaseUrl: String? = null
+    val tileBaseUrl: String? = null,
+    val datasetKey: String = ""
 )
 
 data class MapCategoryPreset(
@@ -21,9 +22,13 @@ data class MapCategoryPreset(
     val iconKey: String,
     val color: Color,
     val matchTerms: List<String>,
-    /** Optional exact 96x96 grid cell (col, row) inside the game's genuine MapGenie atlas.png */
+    /** Optional exact 96x96 grid cell or pixel rect inside the game's genuine MapGenie atlas.png */
     val spriteCol: Int = -1,
-    val spriteRow: Int = -1
+    val spriteRow: Int = -1,
+    val spriteX: Int = if (spriteCol >= 0) spriteCol * 96 else -1,
+    val spriteY: Int = if (spriteRow >= 0) spriteRow * 96 else -1,
+    val spriteW: Int = if (spriteCol >= 0) 96 else 0,
+    val spriteH: Int = if (spriteRow >= 0) 96 else 0
 )
 
 data class GameMapEntry(
@@ -51,6 +56,7 @@ data class GameMapEntry(
     val logoRes: String,
     val mapPreviewRes: String,
     val atlasRes: String? = null,
+    val datasetKey: String = "",
     val subRegions: List<MapSubRegion> = emptyList(),
     val categories: List<MapCategoryPreset>
 )
@@ -211,8 +217,8 @@ object CuratedGameCatalog {
             logoRes = "logo_gta6",
             mapPreviewRes = "map_preview_gta6",
             atlasRes = "atlas_gta6",
-            categories = Gta6DatasetLoader.categories.ifEmpty {
-                listOf(
+            datasetKey = "gta6_dataset",
+            categories = MapGenieDatasetLoader.load("gta6_dataset")?.categories?.ifEmpty { null } ?: listOf(
                 // Locations -> Points of Interest (exact atlas_gta6.png 96x96 grid coordinates!)
                 MapCategoryPreset("atm", "ATM", "Points of Interest", "Locations", "atm", Color(0xFFF1F5F9), listOf("atm"), spriteCol = 7, spriteRow = 0),
                 MapCategoryPreset("gym", "Gym", "Points of Interest", "Locations", "activity", Color(0xFF93C5FD), listOf("gym"), spriteCol = 9, spriteRow = 4),
@@ -262,7 +268,6 @@ object CuratedGameCatalog {
                 MapCategoryPreset("arcade", "Arcade Machine", "Activities", "Activities", "activity", Color(0xFFFFFFFF), listOf("arcade"), spriteCol = 6, spriteRow = 0),
                 MapCategoryPreset("golf", "Golf Course", "Sports", "Activities", "landmark", Color(0xFF93C5FD), listOf("golf"), spriteCol = 8, spriteRow = 4)
             )
-            }
         ),
         GameMapEntry(
             id = "borderlands-3",
@@ -274,10 +279,12 @@ object CuratedGameCatalog {
             mapGenieUrl = "https://mapgenie.io/borderlands-3/maps/pandora",
             mapGenieSlug = "borderlands-3",
             accentColor = Color(0xFFF5C42F),
-            mapBorderColor = Color(0xFFC89167),
+            mapBorderColor = Color(0xFF1A1624),
             keyArtRes = "art_borderlands_3",
             logoRes = "logo_borderlands_3",
             mapPreviewRes = "map_preview_borderlands_3",
+            atlasRes = "atlas_bl3",
+            datasetKey = "dataset_bl3_pandora",
             subRegions = listOf(
                 MapSubRegion(
                     id = "pandora",
@@ -285,7 +292,8 @@ object CuratedGameCatalog {
                     subtitle = "The Droughts · Ascension Bluff · Devil's Razor",
                     url = "https://mapgenie.io/borderlands-3/maps/pandora",
                     mapPreviewRes = "map_preview_borderlands_3",
-                    mapBorderColor = Color(0xFFC89167)
+                    mapBorderColor = Color(0xFF1A1624),
+                    datasetKey = "dataset_bl3_pandora"
                 ),
                 MapSubRegion(
                     id = "promethea",
@@ -293,7 +301,8 @@ object CuratedGameCatalog {
                     subtitle = "Meridian Metroplex · Lectra City · Atlas HQ",
                     url = "https://mapgenie.io/borderlands-3/maps/promethea",
                     mapPreviewRes = "map_preview_bl3_promethea",
-                    mapBorderColor = Color(0xFF213242)
+                    mapBorderColor = Color(0xFF0E1116),
+                    datasetKey = "dataset_bl3_promethea"
                 ),
                 MapSubRegion(
                     id = "athenas",
@@ -301,7 +310,8 @@ object CuratedGameCatalog {
                     subtitle = "Stormhaven Square · Anchorhold · Courtyard",
                     url = "https://mapgenie.io/borderlands-3/maps/athenas",
                     mapPreviewRes = "map_preview_bl3_athenas",
-                    mapBorderColor = Color(0xFF1A2C36)
+                    mapBorderColor = Color(0xFF0E1116),
+                    datasetKey = "dataset_bl3_athenas"
                 ),
                 MapSubRegion(
                     id = "eden-6",
@@ -309,7 +319,8 @@ object CuratedGameCatalog {
                     subtitle = "Floodmoor Basin · Jakobs Estate · Ambermire",
                     url = "https://mapgenie.io/borderlands-3/maps/eden-6",
                     mapPreviewRes = "map_preview_bl3_eden6",
-                    mapBorderColor = Color(0xFF19261C)
+                    mapBorderColor = Color(0xFF0E1116),
+                    datasetKey = "dataset_bl3_eden6"
                 ),
                 MapSubRegion(
                     id = "nekrotafeyo",
@@ -317,10 +328,11 @@ object CuratedGameCatalog {
                     subtitle = "Desolation's Edge · Tazendeer Ruins · Pyre of Stars",
                     url = "https://mapgenie.io/borderlands-3/maps/nekrotafeyo",
                     mapPreviewRes = "map_preview_bl3_nekrotafeyo",
-                    mapBorderColor = Color(0xFF19172C)
+                    mapBorderColor = Color(0xFF0E1116),
+                    datasetKey = "dataset_bl3_nekrotafeyo"
                 )
             ),
-            categories = listOf(
+            categories = MapGenieDatasetLoader.load("dataset_bl3_pandora")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("typhon-logs", "Typhon Logs", "Collectibles", "Collections", "vault", Color(0xFFF5C42F), listOf("typhon")),
                 MapCategoryPreset("typhon-drops", "Typhon Dead Drops", "Collectibles", "Collections", "chest", Color(0xFFFB923C), listOf("dead drop")),
                 MapCategoryPreset("eridian", "Eridian Writings", "Collectibles", "Collections", "shrine", Color(0xFFA855F7), listOf("eridian")),
@@ -350,7 +362,9 @@ object CuratedGameCatalog {
             keyArtRes = "art_sunset_overdrive",
             logoRes = "logo_sunset_overdrive",
             mapPreviewRes = "map_preview_sunset_overdrive",
-            categories = listOf(
+            atlasRes = "atlas_sunset",
+            datasetKey = "dataset_sunset_overdrive",
+            categories = MapGenieDatasetLoader.load("dataset_sunset_overdrive")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("toilet-paper", "Toilet Paper", "Collectibles", "Collections", "collectible", Color(0xFFF8FAFC), listOf("toilet paper")),
                 MapCategoryPreset("shoes", "Shoes", "Collectibles", "Collections", "collectible", Color(0xFF38BDF8), listOf("shoe")),
                 MapCategoryPreset("cameras", "Security Cameras", "Collectibles", "Collections", "camera", Color(0xFFF87171), listOf("camera")),
@@ -377,7 +391,9 @@ object CuratedGameCatalog {
             keyArtRes = "art_minecraft_dungeons_2",
             logoRes = "logo_minecraft_dungeons_2",
             mapPreviewRes = "map_preview_minecraft_dungeons_2",
-            categories = listOf(
+            atlasRes = "atlas_mcd2",
+            datasetKey = "dataset_minecraft_dungeons_2",
+            categories = MapGenieDatasetLoader.load("dataset_minecraft_dungeons_2")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("chests", "Chests & Loot", "Loot & Gear", "Locations", "chest", Color(0xFFF2C14E), listOf("chest")),
                 MapCategoryPreset("runes", "Runes & Artifacts", "Loot & Gear", "Collections", "shrine", Color(0xFFA855F7), listOf("rune")),
                 MapCategoryPreset("dungeons", "Dungeons & Trials", "Locations & Combat", "Locations", "dungeon", Color(0xFF38BDF8), listOf("dungeon")),
@@ -403,7 +419,9 @@ object CuratedGameCatalog {
             keyArtRes = "art_mortal_shell_2",
             logoRes = "logo_mortal_shell_2",
             mapPreviewRes = "map_preview_mortal_shell_2",
-            categories = listOf(
+            atlasRes = "atlas_ms2",
+            datasetKey = "dataset_mortal_shell_2",
+            categories = MapGenieDatasetLoader.load("dataset_mortal_shell_2")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("shells", "Shells", "Builds & Gear", "Collections", "npc", Color(0xFFE2E8F0), listOf("shell")),
                 MapCategoryPreset("weapons", "Weapons & Upgrades", "Builds & Gear", "Collections", "gun", Color(0xFFF59E0B), listOf("weapon")),
                 MapCategoryPreset("items", "Permanent Pickups", "Builds & Gear", "Collections", "collectible", Color(0xFF38BDF8), listOf("pickup")),
@@ -423,11 +441,13 @@ object CuratedGameCatalog {
             mapGenieUrl = "https://mapgenie.io/skull-and-bones/maps/indian-ocean",
             mapGenieSlug = "skull-and-bones",
             accentColor = Color(0xFFE5A93C),
-            mapBorderColor = Color(0xFF88796A),
+            mapBorderColor = Color(0xFFB1C1C0),
             keyArtRes = "art_skull_and_bones",
             logoRes = "logo_skull_and_bones",
             mapPreviewRes = "map_preview_skull_and_bones",
-            categories = listOf(
+            atlasRes = "atlas_skull_and_bones",
+            datasetKey = "dataset_skull_and_bones",
+            categories = MapGenieDatasetLoader.load("dataset_skull_and_bones")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("sb-dens", "Pirate Dens & Outposts", "Locations", "Locations", "safehouse", Color(0xFF4ADE80), listOf("den")),
                 MapCategoryPreset("sb-forts", "Forts & Settlements", "Locations", "Locations", "landmark", Color(0xFFF87171), listOf("fort")),
                 MapCategoryPreset("sb-manufactories", "Manufactories", "Empire & Trade", "Locations", "bank", Color(0xFFFACC15), listOf("manufactory")),
@@ -446,11 +466,13 @@ object CuratedGameCatalog {
             mapGenieUrl = "https://mapgenie.io/gotham-knights/maps/gotham-city",
             mapGenieSlug = "gotham-knights",
             accentColor = Color(0xFF60A5FA),
-            mapBorderColor = Color(0xFF101D24),
+            mapBorderColor = Color(0xFF010204),
             keyArtRes = "art_gotham_knights",
             logoRes = "logo_gotham_knights",
             mapPreviewRes = "map_preview_gotham_knights",
-            categories = listOf(
+            atlasRes = "atlas_gotham_knights",
+            datasetKey = "dataset_gotham_knights",
+            categories = MapGenieDatasetLoader.load("dataset_gotham_knights")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("gk-batarangs", "Batarangs", "Collectibles", "Collections", "collectible", Color(0xFFFACC15), listOf("batarang")),
                 MapCategoryPreset("gk-landmarks", "Landmarks", "Collectibles", "Collections", "landmark", Color(0xFF60A5FA), listOf("landmark")),
                 MapCategoryPreset("gk-streetart", "Street Art", "Collectibles", "Collections", "mural", Color(0xFFC084FC), listOf("street art")),
@@ -469,11 +491,33 @@ object CuratedGameCatalog {
             mapGenieUrl = "https://mapgenie.io/dying-light/maps/slums",
             mapGenieSlug = "dying-light",
             accentColor = Color(0xFFF59E0B),
-            mapBorderColor = Color(0xFF6D6957),
+            mapBorderColor = Color(0xFF111111),
             keyArtRes = "art_dying_light",
             logoRes = "logo_dying_light",
             mapPreviewRes = "map_preview_dying_light",
-            categories = listOf(
+            atlasRes = "atlas_dying_light",
+            datasetKey = "dataset_dying_light_slums",
+            subRegions = listOf(
+                MapSubRegion(
+                    id = "slums",
+                    name = "The Slums",
+                    subtitle = "Tower · Infamy Bridge · Stuffed Turtle",
+                    url = "https://mapgenie.io/dying-light/maps/slums",
+                    mapPreviewRes = "map_preview_dying_light",
+                    mapBorderColor = Color(0xFF111111),
+                    datasetKey = "dataset_dying_light_slums"
+                ),
+                MapSubRegion(
+                    id = "old-town",
+                    name = "Old Town",
+                    subtitle = "Sector 0 · Museum · University",
+                    url = "https://mapgenie.io/dying-light/maps/old-town",
+                    mapPreviewRes = "map_preview_dying_light_old_town",
+                    mapBorderColor = Color(0xFF111111),
+                    datasetKey = "dataset_dying_light_old_town"
+                )
+            ),
+            categories = MapGenieDatasetLoader.load("dataset_dying_light_slums")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("dl1-safezones", "Safe Zones", "Locations", "Locations", "safehouse", Color(0xFF4ADE80), listOf("safe zone")),
                 MapCategoryPreset("dl1-quarantine", "Quarantine Zones", "Locations", "Locations", "dungeon", Color(0xFFEF4444), listOf("quarantine")),
                 MapCategoryPreset("dl1-blueprints", "Blueprints", "Gear & Loot", "Collections", "card", Color(0xFF38BDF8), listOf("blueprint")),
@@ -492,11 +536,13 @@ object CuratedGameCatalog {
             mapGenieUrl = "https://mapgenie.io/dying-light-2/maps/villedor",
             mapGenieSlug = "dying-light-2",
             accentColor = Color(0xFFEF4444),
-            mapBorderColor = Color(0xFF3F4133),
+            mapBorderColor = Color(0xFF000000),
             keyArtRes = "art_dying_light_2",
             logoRes = "logo_dying_light_2",
             mapPreviewRes = "map_preview_dying_light_2",
-            categories = listOf(
+            atlasRes = "atlas_dying_light_2",
+            datasetKey = "dataset_dying_light_2",
+            categories = MapGenieDatasetLoader.load("dataset_dying_light_2")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("dl2-inhibitors", "Inhibitors", "Upgrades", "Collections", "shrine", Color(0xFF38BDF8), listOf("inhibitor")),
                 MapCategoryPreset("dl2-windmills", "Windmills & Safe Zones", "Locations", "Locations", "safehouse", Color(0xFF4ADE80), listOf("windmill")),
                 MapCategoryPreset("dl2-metro", "Metro Stations", "Locations", "Locations", "fasttravel", Color(0xFFFACC15), listOf("metro")),
@@ -515,11 +561,13 @@ object CuratedGameCatalog {
             mapGenieUrl = "https://mapgenie.io/sons-of-the-forest/maps/world",
             mapGenieSlug = "sons-of-the-forest",
             accentColor = Color(0xFF34D399),
-            mapBorderColor = Color(0xFF1B384A),
+            mapBorderColor = Color(0xFF9EB5D5),
             keyArtRes = "art_sons_of_the_forest",
             logoRes = "logo_sons_of_the_forest",
             mapPreviewRes = "map_preview_sons_of_the_forest",
-            categories = listOf(
+            atlasRes = "atlas_sons_of_the_forest",
+            datasetKey = "dataset_sons_of_the_forest",
+            categories = MapGenieDatasetLoader.load("dataset_sons_of_the_forest")?.categories?.ifEmpty { null } ?: listOf(
                 MapCategoryPreset("sotf-caves", "Caves", "Locations", "Locations", "dungeon", Color(0xFFFB923C), listOf("cave")),
                 MapCategoryPreset("sotf-bunkers", "Bunkers & Hatches", "Locations", "Locations", "safehouse", Color(0xFF60A5FA), listOf("bunker")),
                 MapCategoryPreset("sotf-weapons", "Weapons & Tools", "Equipment", "Collections", "weapon", Color(0xFFF87171), listOf("weapon")),
