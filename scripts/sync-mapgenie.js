@@ -247,6 +247,43 @@ for (const m of MAPS) {
     locationsOut.push(entry);
   }
 
+  // Extract region / city / district labels from GeoJSON polygons when available
+  const labelsOut = [];
+  for (const reg of (locData.regions || [])) {
+    if (!reg.title) continue;
+    const feat = reg.features && reg.features[0];
+    const geom = feat && feat.geometry;
+    if (!geom || !geom.coordinates) continue;
+    const pts = [];
+    if (geom.type === 'Polygon' && Array.isArray(geom.coordinates[0])) {
+      for (const pt of geom.coordinates[0]) pts.push(pt);
+    } else if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        if (Array.isArray(poly[0])) for (const pt of poly[0]) pts.push(pt);
+      }
+    }
+    if (pts.length < 3) continue;
+    let minX = 99, maxX = -99, minY = 99, maxY = -99, sumX = 0, sumY = 0;
+    for (const [lng, lat] of pts) {
+      const { tx, ty } = latLngToTile(Number(lat), Number(lng), baseZ);
+      const nx = (tx - originX) / gridCols;
+      const ny = (ty - originY) / gridRows;
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
+      if (nx < minX) minX = nx;
+      if (nx > maxX) maxX = nx;
+      if (ny < minY) minY = ny;
+      if (ny > maxY) maxY = ny;
+      sumX += nx;
+      sumY += ny;
+    }
+    const cx = Number((sumX / pts.length).toFixed(5));
+    const cy = Number((sumY / pts.length).toFixed(5));
+    const span = Math.max(maxX - minX, maxY - minY);
+    if (span > 0.78) continue; // Skip whole-world wrapper polygon
+    const tier = span >= 0.085 ? 1 : span >= 0.042 ? 2 : 3;
+    labelsOut.push({ t: reg.title.trim(), x: cx, y: cy, z: tier });
+  }
+
   const outJson = {
     tilePattern: fullTilePattern,
     baseZ,
@@ -256,7 +293,8 @@ for (const m of MAPS) {
     gridRows,
     maxZ,
     categories: categoriesOut,
-    locations: locationsOut
+    locations: locationsOut,
+    labels: labelsOut
   };
 
   const outPath = path.join(RAW_DIR, `dataset_${m.key}.json`);

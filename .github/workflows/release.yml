@@ -66,7 +66,7 @@ jobs:
 
           ### Highlights
           - **Shared Android + Windows Native App**: Single Kotlin + Compose Multiplatform codebase so every map, filter, icon, and UI update stays 1:1 across Android and Windows.
-          - **Genuine MapGenie Maps & Icons**: Native GPU Canvas with live street-level MapGenie slippy tiles, genuine pixel-for-pixel sprite atlases, seamless ocean/edge borders, and silky 60/120fps panning.
+          - **High-Resolution Native Interactive Maps**: GPU Canvas with live pyramidal tile streaming, crisp sprite atlases, region/city labels, reference photos, seamless ocean/edge borders, and silky 60/120fps panning.
           - **First-Class Controller Support**: Full handheld gamepad support on Android plus native Windows XInput (Xbox / ROG Ally / Legion Go / 8BitDo) + mouse wheel zoom & keyboard shortcuts.
 
           ### Downloads

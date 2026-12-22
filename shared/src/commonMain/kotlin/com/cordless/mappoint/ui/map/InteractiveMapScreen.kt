@@ -1250,7 +1250,7 @@ fun InteractiveMapScreen(
                                 showMapSwitcher = false
                                 inspectedPin = null
                                 panOffset = Offset.Zero
-                                zoom = 1.25f
+                                zoom = 1.0f
                                 onUpdateFilter { it.copy(activeSubRegionId = region.id) }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -1340,7 +1340,7 @@ fun InteractiveMapScreen(
                 }
                 MapControlButton(Icons.Rounded.MyLocation, "Recenter") {
                     panOffset = Offset.Zero
-                    zoom = 1.25f
+                    zoom = 1.0f
                 }
 
                 // Authentic GTA VI MapGenie Day | Night pill toggle
@@ -1656,40 +1656,37 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Dimmed backdrop scrim when either Pull-Out Panel is open
+        // Subtle backdrop click-catcher ONLY for Right Progress panel (NEVER wash/dim the map when Left Filters are open!)
         AnimatedVisibility(
-            visible = showLeftFilters || showRightProgress,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(150))
+            visible = showRightProgress,
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(130))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x70000000))
-                    .clickable {
-                        showLeftFilters = false
-                        showRightProgress = false
-                    }
+                    .background(Color(0x38000000))
+                    .clickable { showRightProgress = false }
             )
         }
 
-        // 1:1 Native MapGenie LEFT Pull-Out Filter Sidebar (authentic Vice plum gradient + palm trees + 2-column grid, ZERO ads/socials!)
+        // Native Pull-Out Filter Sidebar (solid opaque surface -> ZERO black shadow outline artifacts, ZERO grey screen wash!)
         val isPlumTheme = game.sidebarTint != null
-        val sidebarBg = (game.sidebarTint ?: MapPointColors.SurfaceDark).copy(alpha = 0.96f)
+        val sidebarBg = if (isPlumTheme) Color(0xFF7D4B7A) else MapPointColors.SurfaceDark
         val sidebarGradient = if (isPlumTheme) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xF5955D8D),
-                    Color(0xF5855381),
-                    Color(0xF578487A),
-                    Color(0xF56A3E6C)
+                    Color(0xFF955D8D),
+                    Color(0xFF855381),
+                    Color(0xFF78487A),
+                    Color(0xFF6A3E6C)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    MapPointColors.SurfaceDark.copy(alpha = 0.97f),
-                    MapPointColors.Obsidian.copy(alpha = 0.98f)
+                    MapPointColors.SurfaceDark,
+                    MapPointColors.Obsidian
                 )
             )
         }
@@ -1707,19 +1704,47 @@ fun InteractiveMapScreen(
                 .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxHeight()) {
-                val drawerWidth = (maxWidth * 0.86f).coerceAtMost(420.dp)
-                Row(
-                    modifier = Modifier.fillMaxHeight(),
-                    verticalAlignment = Alignment.Top
+                val drawerWidth = (maxWidth * 0.85f).coerceAtMost(416.dp)
+                val tabWidth = 26.dp
+                // Single unified Box so the '<' collapse tab is physically welded flush onto the drawer's straight right edge!
+                Box(
+                    modifier = Modifier
+                        .width(drawerWidth + tabWidth - 2.dp)
+                        .fillMaxHeight()
                 ) {
+                    // Attached '<' collapse tab drawn cleanly behind/flush with the drawer edge (no gap, no dark seam!)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 36.dp)
+                            .size(width = tabWidth, height = 44.dp)
+                            .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
+                            .background(if (isPlumTheme) Color(0xFF8F5888) else MapPointColors.SurfaceDark)
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)
+                            )
+                            .clickable { showLeftFilters = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronLeft,
+                            contentDescription = "Collapse Filters",
+                            tint = Color(0xFFFFFAFA),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
                     Surface(
                         modifier = Modifier
+                            .align(Alignment.CenterStart)
                             .fillMaxHeight()
                             .width(drawerWidth),
                         shape = RoundedCornerShape(24.dp),
-                        color = Color.Transparent,
+                        color = sidebarBg,
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                        shadowElevation = 22.dp
+                        shadowElevation = 0.dp
                     ) {
                     Box(
                         modifier = Modifier
@@ -2043,31 +2068,7 @@ fun InteractiveMapScreen(
                             }
                         }
                     }
-                }
-
-                // Authentic MapGenie floating '<' collapse tab welded flush to the straight right edge below the 24dp corner!
-                Surface(
-                    onClick = { showLeftFilters = false },
-                    modifier = Modifier
-                        .padding(top = 34.dp)
-                        .offset(x = (-1).dp),
-                    shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp),
-                    color = if (isPlumTheme) Color(0xF58B5585) else MapPointColors.SurfaceDark.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                    shadowElevation = 10.dp
-                ) {
-                    Box(
-                        modifier = Modifier.size(width = 24.dp, height = 44.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronLeft,
-                            contentDescription = "Collapse Filters",
-                            tint = Color(0xFFFFFAFA),
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
-                }
                 }
             }
         }

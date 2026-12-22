@@ -198,7 +198,7 @@ object CuratedGameCatalog {
         GameMapEntry(
             id = "gta-6",
             title = "Grand Theft Auto VI",
-            subtitle = "State of Leonida · Official MapGenie Tiles & Icons",
+            subtitle = "State of Leonida · Street-Level Interactive Atlas",
             regionName = "Leonida & Vice City",
             studio = "Rockstar Games",
             releaseYear = "2026",
@@ -349,7 +349,7 @@ object CuratedGameCatalog {
         GameMapEntry(
             id = "sunset-overdrive",
             title = "Sunset Overdrive",
-            subtitle = "Sunset City · Official MapGenie Tiles",
+            subtitle = "Sunset City · Interactive Atlas",
             regionName = "Sunset City",
             studio = "Insomniac Games",
             releaseYear = "2014",
@@ -378,7 +378,7 @@ object CuratedGameCatalog {
         GameMapEntry(
             id = "minecraft-dungeons-2",
             title = "Minecraft Dungeons II",
-            subtitle = "Overworld Realms · Official MapGenie Tiles",
+            subtitle = "Overworld Realms · Interactive Atlas",
             regionName = "The Overworld",
             studio = "Mojang Studios",
             releaseYear = "2026",
@@ -406,7 +406,7 @@ object CuratedGameCatalog {
         GameMapEntry(
             id = "mortal-shell-2",
             title = "Mortal Shell II",
-            subtitle = "Fallgrim · Official MapGenie Tiles",
+            subtitle = "Fallgrim · Interactive Atlas",
             regionName = "Fallgrim",
             studio = "Cold Symmetry",
             releaseYear = "2026",
