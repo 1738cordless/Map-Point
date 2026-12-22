@@ -21,6 +21,8 @@ expect fun decodeImageBitmap(bytes: ByteArray): ImageBitmap?
 
 expect fun defaultTileCacheDir(): File
 
+expect fun loadRawTextAsset(name: String): String?
+
 expect fun openUrlInBrowser(url: String)
 
 expect fun isDesktopPlatform(): Boolean

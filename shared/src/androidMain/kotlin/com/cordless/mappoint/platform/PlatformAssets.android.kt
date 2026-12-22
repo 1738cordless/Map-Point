@@ -82,6 +82,16 @@ actual fun defaultTileCacheDir(): File {
     return File(AndroidPlatformContext.requireContext().cacheDir, "map_tiles_v1").apply { mkdirs() }
 }
 
+@SuppressLint("DiscouragedApi")
+actual fun loadRawTextAsset(name: String): String? {
+    return runCatching {
+        val ctx = AndroidPlatformContext.requireContext()
+        val id = ctx.resources.getIdentifier(name, "raw", ctx.packageName)
+        if (id == 0) return null
+        ctx.resources.openRawResource(id).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }.getOrNull()
+}
+
 actual fun openUrlInBrowser(url: String) {
     val ctx = AndroidPlatformContext.requireContext()
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

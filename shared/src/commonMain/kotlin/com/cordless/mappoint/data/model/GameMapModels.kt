@@ -43,8 +43,10 @@ data class GameMapEntry(
     val tileBaseUrl: String? = null,
     val nightTileBaseUrl: String? = null,
     val maxTileZoom: Int = 14,
-    /** Optional MapGenie Pull-Out Sidebar theme color (e.g. GTA VI Vice plum) */
+    /** Optional MapGenie Pull-Out Sidebar theme color, palm-tree art, and sidebar logo */
     val sidebarTint: Color? = null,
+    val sidebarBgRes: String? = null,
+    val sidebarLogoRes: String? = null,
     val keyArtRes: String,
     val logoRes: String,
     val mapPreviewRes: String,
@@ -185,7 +187,8 @@ data class SavedGameFilterState(
 }
 
 object CuratedGameCatalog {
-    val games: List<GameMapEntry> = listOf(
+    val games: List<GameMapEntry> by lazy {
+        listOf(
         GameMapEntry(
             id = "gta-6",
             title = "Grand Theft Auto VI",
@@ -201,12 +204,15 @@ object CuratedGameCatalog {
             tileBaseUrl = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/day-v2",
             nightTileBaseUrl = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/night-v3",
             maxTileZoom = 16,
-            sidebarTint = Color(0xFF6B3E64),
+            sidebarTint = Color(0xFF855381),
+            sidebarBgRes = "sidebar_palms_gta6",
+            sidebarLogoRes = "logo_gta6_vi",
             keyArtRes = "art_gta6",
             logoRes = "logo_gta6",
             mapPreviewRes = "map_preview_gta6",
             atlasRes = "atlas_gta6",
-            categories = listOf(
+            categories = Gta6DatasetLoader.categories.ifEmpty {
+                listOf(
                 // Locations -> Points of Interest (exact atlas_gta6.png 96x96 grid coordinates!)
                 MapCategoryPreset("atm", "ATM", "Points of Interest", "Locations", "atm", Color(0xFFF1F5F9), listOf("atm"), spriteCol = 7, spriteRow = 0),
                 MapCategoryPreset("gym", "Gym", "Points of Interest", "Locations", "activity", Color(0xFF93C5FD), listOf("gym"), spriteCol = 9, spriteRow = 4),
@@ -256,6 +262,7 @@ object CuratedGameCatalog {
                 MapCategoryPreset("arcade", "Arcade Machine", "Activities", "Activities", "activity", Color(0xFFFFFFFF), listOf("arcade"), spriteCol = 6, spriteRow = 0),
                 MapCategoryPreset("golf", "Golf Course", "Sports", "Activities", "landmark", Color(0xFF93C5FD), listOf("golf"), spriteCol = 8, spriteRow = 4)
             )
+            }
         ),
         GameMapEntry(
             id = "borderlands-3",
@@ -522,6 +529,7 @@ object CuratedGameCatalog {
             )
         )
     )
+    }
 
     fun findById(id: String): GameMapEntry? = games.find { it.id == id }
 }

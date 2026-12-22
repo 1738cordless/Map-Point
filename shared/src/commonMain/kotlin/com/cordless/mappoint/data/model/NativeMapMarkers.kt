@@ -13,7 +13,7 @@ data class NativeMapPin(
 
 object NativeMapMarkers {
     fun markersFor(gameId: String, subRegionId: String? = null): List<NativeMapPin> = when (gameId) {
-        "gta-6" -> gta6Pins
+        "gta-6" -> Gta6DatasetLoader.pins.ifEmpty { gta6Pins }
         "borderlands-3" -> when (subRegionId?.lowercase()) {
             "pandora" -> bl3PandoraPins
             "promethea" -> bl3PrometheaPins

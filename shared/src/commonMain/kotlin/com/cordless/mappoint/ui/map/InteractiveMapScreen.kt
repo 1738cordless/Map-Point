@@ -10,10 +10,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -83,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -132,10 +137,16 @@ private data class ResolvedPin(
     val spriteRow: Int
 )
 
+private data class CategoryCell(
+    val preset: MapCategoryPreset,
+    val totalPins: Int,
+    val foundPins: Int
+)
+
 private sealed interface FilterRowEntry {
     val stableKey: String
 
-    data class SectionTitle(val title: String) : FilterRowEntry {
+    data class SectionTitle(val title: String, val isCollapsed: Boolean) : FilterRowEntry {
         override val stableKey: String = "sec_$title"
     }
 
@@ -147,12 +158,11 @@ private sealed interface FilterRowEntry {
         override val stableKey: String = "grp_$groupName"
     }
 
-    data class CategoryItem(
-        val preset: MapCategoryPreset,
-        val totalPins: Int,
-        val foundPins: Int
+    data class CategoryPair(
+        val left: CategoryCell,
+        val right: CategoryCell?
     ) : FilterRowEntry {
-        override val stableKey: String = "cat_${preset.id}"
+        override val stableKey: String = "pair_${left.preset.id}_${right?.preset?.id ?: "none"}"
     }
 }
 
@@ -230,8 +240,10 @@ fun InteractiveMapScreen(
         foundCount.toFloat() / allResolvedPins.size.toFloat()
     } else 0f
 
-    // Build authentic MapGenie Section -> Group -> Category hierarchy
-    val filterRows = remember(game.categories, allResolvedPins, filterState, foundSet) {
+    var collapsedSections by remember(game.id) { mutableStateOf(emptySet<String>()) }
+
+    // Build authentic MapGenie 2-Column Section -> Group -> CategoryPair hierarchy!
+    val filterRows = remember(game.categories, allResolvedPins, filterState, foundSet, collapsedSections) {
         val q = filterState.searchQuery.trim().lowercase()
         val pinsByCat = allResolvedPins.groupBy { it.pin.categoryLabel.lowercase() }
         buildList {
@@ -240,7 +252,9 @@ fun InteractiveMapScreen(
                     it.label.lowercase().contains(q) || it.group.lowercase().contains(q)
                 }
                 if (matchingInSection.isEmpty()) return@forEach
-                add(FilterRowEntry.SectionTitle(sectionName))
+                val isCollapsed = q.isEmpty() && sectionName in collapsedSections
+                add(FilterRowEntry.SectionTitle(sectionName, isCollapsed))
+                if (isCollapsed) return@forEach
                 sectionCats.groupBy { it.group }.forEach { (groupName, groupItems) ->
                     val filtered = if (q.isEmpty()) groupItems else groupItems.filter {
                         it.label.lowercase().contains(q) || groupName.lowercase().contains(q)
@@ -249,10 +263,17 @@ fun InteractiveMapScreen(
                     val labels = groupItems.map { it.label }
                     val visCount = labels.count { filterState.isItemVisible(it) }
                     add(FilterRowEntry.GroupHeader(groupName, labels, visCount))
-                    filtered.forEach { preset ->
+                    val cells = filtered.map { preset ->
                         val list = pinsByCat[preset.label.lowercase()].orEmpty()
                         val found = list.count { it.pin.id.lowercase() in foundSet }
-                        add(FilterRowEntry.CategoryItem(preset, list.size, found))
+                        CategoryCell(preset, list.size, found)
+                    }
+                    // MapGenie CSS column-count: 2 flows top-to-bottom down left column, then right column!
+                    val half = (cells.size + 1) / 2
+                    for (r in 0 until half) {
+                        val leftCell = cells[r]
+                        val rightCell = cells.getOrNull(r + half)
+                        add(FilterRowEntry.CategoryPair(leftCell, rightCell))
                     }
                 }
             }
@@ -281,6 +302,7 @@ fun InteractiveMapScreen(
     }
 
     var filterCursorIndex by remember { mutableIntStateOf(1) }
+    var filterCursorCol by remember { mutableIntStateOf(0) }
     val filterListState = rememberLazyListState()
 
     LaunchedEffect(filterRows.size) {
@@ -505,17 +527,30 @@ fun InteractiveMapScreen(
                     when (btn) {
                         GamepadButton.DOWN -> stepCursor(1)
                         GamepadButton.UP -> stepCursor(-1)
+                        GamepadButton.LEFT -> filterCursorCol = 0
+                        GamepadButton.RIGHT -> filterCursorCol = 1
                         GamepadButton.A -> {
                             when (val entry = rows.getOrNull(latestCursor)) {
+                                is FilterRowEntry.SectionTitle -> {
+                                    collapsedSections = if (entry.title in collapsedSections) {
+                                        collapsedSections - entry.title
+                                    } else {
+                                        collapsedSections + entry.title
+                                    }
+                                }
                                 is FilterRowEntry.GroupHeader -> onUpdateFilter { it.toggleGroup(entry.itemLabels) }
-                                is FilterRowEntry.CategoryItem -> onUpdateFilter { it.toggleItem(entry.preset.label) }
+                                is FilterRowEntry.CategoryPair -> {
+                                    val cell = if (filterCursorCol == 1 && entry.right != null) entry.right else entry.left
+                                    onUpdateFilter { it.toggleItem(cell.preset.label) }
+                                }
                                 else -> {}
                             }
                         }
                         GamepadButton.Y -> {
                             val entry = rows.getOrNull(latestCursor)
-                            if (entry is FilterRowEntry.CategoryItem) {
-                                onUpdateFilter { it.soloItem(entry.preset.label) }
+                            if (entry is FilterRowEntry.CategoryPair) {
+                                val cell = if (filterCursorCol == 1 && entry.right != null) entry.right else entry.left
+                                onUpdateFilter { it.soloItem(cell.preset.label) }
                             }
                         }
                         GamepadButton.LB -> onUpdateFilter { it.showAll() }
@@ -1274,348 +1309,396 @@ fun InteractiveMapScreen(
             )
         }
 
-        // 1:1 Native MapGenie LEFT Pull-Out Filter Sidebar (authentic plum theme on GTA VI, zero ads/socials!)
+        // 1:1 Native MapGenie LEFT Pull-Out Filter Sidebar (authentic Vice plum gradient + palm trees + 2-column grid, ZERO ads/socials!)
+        val isPlumTheme = game.sidebarTint != null
         val sidebarBg = (game.sidebarTint ?: MapPointColors.SurfaceDark).copy(alpha = 0.96f)
-        val pillBg = if (game.sidebarTint != null) Color.White.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated
-        val groupLabelColor = if (game.sidebarTint != null) Color(0xFFF6C690) else MapPointColors.AmberAccent
+        val sidebarGradient = if (isPlumTheme) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xF5955D8D),
+                    Color(0xF5855381),
+                    Color(0xF578487A),
+                    Color(0xF56A3E6C)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    MapPointColors.SurfaceDark.copy(alpha = 0.97f),
+                    MapPointColors.Obsidian.copy(alpha = 0.98f)
+                )
+            )
+        }
+        val pillBg = if (isPlumTheme) Color.White.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated
+        val groupLabelColor = if (isPlumTheme) Color(0xFFFFD4A8) else MapPointColors.AmberAccent
 
         AnimatedVisibility(
             visible = showLeftFilters,
             enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(240, easing = DrawerEase)) + fadeIn(tween(160)),
             exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(190, easing = DrawerEase)) + fadeOut(tween(130)),
-            modifier = Modifier.align(Alignment.CenterStart)
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(0.84f),
-                color = sidebarBg,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                shadowElevation = 18.dp
+            Row(
+                modifier = Modifier.fillMaxHeight(),
+                verticalAlignment = Alignment.Top
             ) {
-                Column(
+                Surface(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .fillMaxHeight()
+                        .widthIn(max = 428.dp)
+                        .fillMaxWidth(0.88f),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    shadowElevation = 22.dp
                 ) {
-                    // MapGenie-style Logo Header + Show All / Hide All Pills + Search Pill
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(sidebarGradient)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        // Genuine MapGenie GTA VI Palm-Tree Silhouette anchored at bottom!
+                        if (game.sidebarBgRes != null) {
+                            Image(
+                                painter = rememberAppPainter(game.sidebarBgRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillWidth,
+                                alpha = 0.36f,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                            )
+                        }
+
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Centered Vice Header (VI palm logo + Title + Show All / Hide All + Search)
+                            Column(
+                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Image(
-                                    painter = rememberAppPainter(game.logoRes),
+                                    painter = rememberAppPainter(game.sidebarLogoRes ?: game.logoRes),
                                     contentDescription = game.title,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .width(96.dp)
+                                    modifier = Modifier.height(if (game.sidebarLogoRes != null) 54.dp else 32.dp)
                                 )
-                                Text(
-                                    text = activeRegionDisplayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(onClick = { showLeftFilters = false }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.85f))
-                            }
-                        }
-
-                        // Compact Planet / Map Switcher strip inside the sidebar too!
-                        if (game.subRegions.size > 1) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                game.subRegions.forEach { region ->
-                                    val isCurrent = region.id == activeSubRegion?.id
-                                    Surface(
-                                        onClick = {
-                                            inspectedPin = null
-                                            panOffset = Offset.Zero
-                                            zoom = 1.25f
-                                            onUpdateFilter { it.copy(activeSubRegionId = region.id) }
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (isCurrent) game.accentColor else pillBg
-                                    ) {
-                                        Text(
-                                            text = region.name,
-                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isCurrent) MapPointColors.Obsidian else Color.White
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // MapGenie pill Show All | Hide All buttons
-                        val allShown = !filterState.isHideAllBase && filterState.disabledItems.isEmpty()
-                        val allHidden = filterState.isHideAllBase && filterState.enabledItems.isEmpty()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                onClick = { onUpdateFilter { it.showAll() } },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (allShown) Color.White else pillBg
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = "Show All",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (allShown) Color(0xFF1F1420) else Color.White
-                                    )
-                                }
-                            }
-                            Surface(
-                                onClick = { onUpdateFilter { it.hideAll() } },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (allHidden) Color.White else pillBg
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Hide All",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (allHidden) Color(0xFF1F1420) else Color.White
-                                    )
-                                }
-                            }
-                        }
-
-                        // Rounded Search... pill
-                        var localSearch by remember(filterState.searchQuery) { mutableStateOf(filterState.searchQuery) }
-                        OutlinedTextField(
-                            value = localSearch,
-                            onValueChange = { v ->
-                                localSearch = v
-                                onUpdateFilter { it.copy(searchQuery = v) }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search...", color = Color.White.copy(alpha = 0.6f)) },
-                            trailingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.8f)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.White.copy(alpha = 0.4f),
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                                focusedContainerColor = Color.Black.copy(alpha = 0.25f),
-                                unfocusedContainerColor = Color.Black.copy(alpha = 0.20f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            )
-                        )
-
-                        // Progress + Hide Found strip
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Found: $foundCount / ${allResolvedPins.size}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.clickable { onUpdateFilter { it.copy(hideFound = !it.hideFound) } }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = if (filterState.hideFound) MapPointColors.SuccessGreen else Color.White.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "Hide Found",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (filterState.hideFound) MapPointColors.SuccessGreen else Color.White.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
-
-                    // Category List using LITERAL MapGenie atlas_gta6.png icons next to every name!
-                    LazyColumn(
-                        state = filterListState,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 8.dp)
-                    ) {
-                        itemsIndexed(filterRows, key = { _, e -> e.stableKey }) { index, entry ->
-                            val isCursor = isControllerActive && index == filterCursorIndex
-                            when (entry) {
-                                is FilterRowEntry.SectionTitle -> {
-                                    Text(
-                                        text = "—  ${entry.title}",
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        fontSize = 15.sp,
+                                        text = game.title.uppercase(),
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
+                                        letterSpacing = 1.4.sp,
+                                        color = Color(0xFFFFFAFA),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "INTERACTIVE MAP · ${activeRegionDisplayName.uppercase()}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.1.sp,
+                                        color = Color(0xFFFFFAFA).copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                is FilterRowEntry.GroupHeader -> {
-                                    val isActive = entry.visibleCount > 0
+                                // Compact Planet / Map Switcher strip inside the sidebar too!
+                                if (game.subRegions.size > 1) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(if (isCursor) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                                            .clickable {
-                                                filterCursorIndex = index
-                                                onUpdateFilter { it.toggleGroup(entry.itemLabels) }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                                                contentDescription = null,
-                                                tint = if (isActive) groupLabelColor else Color.White.copy(alpha = 0.4f),
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Text(
-                                                text = entry.groupName.uppercase(),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 0.9.sp,
-                                                color = if (isActive) groupLabelColor else Color.White.copy(alpha = 0.45f)
-                                            )
-                                        }
-                                        Text(
-                                            text = "${entry.visibleCount}/${entry.itemLabels.size}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White.copy(alpha = 0.65f)
-                                        )
-                                    }
-                                }
-
-                                is FilterRowEntry.CategoryItem -> {
-                                    val preset = entry.preset
-                                    val isVisible = filterState.isItemVisible(preset.label)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(if (isCursor) Color.White.copy(alpha = 0.18f) else Color.Transparent)
-                                            .clickable {
-                                                filterCursorIndex = index
-                                                onUpdateFilter { it.toggleItem(preset.label) }
-                                            }
-                                            .padding(start = 18.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            SpriteOrBlipIcon(
-                                                atlasBitmap = atlasBitmap,
-                                                spriteCol = preset.spriteCol,
-                                                spriteRow = preset.spriteRow,
-                                                iconKey = preset.iconKey,
-                                                color = preset.color,
-                                                sizeDp = 19,
-                                                alpha = if (isVisible) 1f else 0.35f
-                                            )
-                                            Text(
-                                                text = preset.label.uppercase(),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isVisible) Color.White else Color.White.copy(alpha = 0.42f),
-                                                textDecoration = if (isVisible) TextDecoration.None else TextDecoration.LineThrough,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            if (entry.totalPins > 0) {
-                                                Text(
-                                                    text = if (entry.foundPins > 0) "${entry.foundPins}/${entry.totalPins}" else "${entry.totalPins}",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White.copy(alpha = if (isVisible) 0.9f else 0.4f)
-                                                )
-                                            }
+                                        game.subRegions.forEach { region ->
+                                            val isCurrent = region.id == activeSubRegion?.id
                                             Surface(
-                                                onClick = { onUpdateFilter { it.soloItem(preset.label) } },
-                                                shape = RoundedCornerShape(5.dp),
-                                                color = Color.Black.copy(alpha = 0.28f),
-                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                                                onClick = {
+                                                    inspectedPin = null
+                                                    panOffset = Offset.Zero
+                                                    zoom = 1.25f
+                                                    onUpdateFilter { it.copy(activeSubRegionId = region.id) }
+                                                },
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = if (isCurrent) game.accentColor else pillBg
                                             ) {
                                                 Text(
-                                                    text = "Only",
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                    fontSize = 10.sp,
+                                                    text = region.name,
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color.White
+                                                    color = if (isCurrent) MapPointColors.Obsidian else Color.White
                                                 )
                                             }
                                         }
                                     }
                                 }
+
+                                // MapGenie full-pill Show All | Hide All buttons
+                                val allShown = !filterState.isHideAllBase && filterState.disabledItems.isEmpty()
+                                val allHidden = filterState.isHideAllBase && filterState.enabledItems.isEmpty()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        onClick = { onUpdateFilter { it.showAll() } },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = if (allShown) Color.White.copy(alpha = 0.28f) else pillBg
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Show All",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFFFFAFA)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = { onUpdateFilter { it.hideAll() } },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = if (allHidden) Color.White.copy(alpha = 0.28f) else pillBg
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Hide All",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFFFFAFA)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // MapGenie full-pill Search... bar
+                                var localSearch by remember(filterState.searchQuery) { mutableStateOf(filterState.searchQuery) }
+                                OutlinedTextField(
+                                    value = localSearch,
+                                    onValueChange = { v ->
+                                        localSearch = v
+                                        onUpdateFilter { it.copy(searchQuery = v) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = { Text("Search...", color = Color(0xFFFFFAFA).copy(alpha = 0.65f), fontSize = 13.sp) },
+                                    trailingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFFFFFAFA).copy(alpha = 0.85f), modifier = Modifier.size(18.dp)) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color(0xFFFFFAFA).copy(alpha = 0.72f),
+                                        unfocusedBorderColor = Color(0xFFFFFAFA).copy(alpha = 0.45f),
+                                        focusedContainerColor = Color.Black.copy(alpha = 0.14f),
+                                        unfocusedContainerColor = Color.Black.copy(alpha = 0.10f),
+                                        focusedTextColor = Color(0xFFFFFAFA),
+                                        unfocusedTextColor = Color(0xFFFFFAFA)
+                                    )
+                                )
+
+                                // Compact Found + Hide Found strip
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Found: $foundCount / ${allResolvedPins.size}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFFFFAFA).copy(alpha = 0.85f)
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.clickable { onUpdateFilter { it.copy(hideFound = !it.hideFound) } }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = if (filterState.hideFound) MapPointColors.SuccessGreen else Color(0xFFFFFAFA).copy(alpha = 0.75f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Hide Found",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (filterState.hideFound) MapPointColors.SuccessGreen else Color(0xFFFFFAFA).copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // TRUE 2-COLUMN MAPGENIE CATEGORY GRID (Section -> Peach Group Header -> 2-Col Icon+Title+Count!)
+                            LazyColumn(
+                                state = filterListState,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 18.dp)
+                            ) {
+                                itemsIndexed(filterRows, key = { _, e -> e.stableKey }) { index, entry ->
+                                    val isRowCursor = isControllerActive && index == filterCursorIndex
+                                    when (entry) {
+                                        is FilterRowEntry.SectionTitle -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        collapsedSections = if (entry.title in collapsedSections) {
+                                                            collapsedSections - entry.title
+                                                        } else {
+                                                            collapsedSections + entry.title
+                                                        }
+                                                    }
+                                                    .padding(top = 14.dp, bottom = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (entry.isCollapsed) "+" else "—",
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFFFFAFA).copy(alpha = 0.85f)
+                                                )
+                                                Text(
+                                                    text = entry.title,
+                                                    fontSize = 19.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = (-0.3).sp,
+                                                    color = Color(0xFFFFFAFA)
+                                                )
+                                            }
+                                        }
+
+                                        is FilterRowEntry.GroupHeader -> {
+                                            val isActive = entry.visibleCount > 0
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(if (isRowCursor) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                                                    .clickable {
+                                                        filterCursorIndex = index
+                                                        onUpdateFilter { it.toggleGroup(entry.itemLabels) }
+                                                    }
+                                                    .padding(top = 10.dp, bottom = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = entry.groupName.uppercase(),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    letterSpacing = 0.6.sp,
+                                                    color = if (isActive) groupLabelColor else groupLabelColor.copy(alpha = 0.42f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+
+                                        is FilterRowEntry.CategoryPair -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 1.5.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                MapGenieCategoryCell(
+                                                    cell = entry.left,
+                                                    atlasBitmap = atlasBitmap,
+                                                    isVisible = filterState.isItemVisible(entry.left.preset.label),
+                                                    isFocused = isRowCursor && filterCursorCol == 0,
+                                                    modifier = Modifier.weight(1f),
+                                                    onToggle = {
+                                                        filterCursorIndex = index
+                                                        filterCursorCol = 0
+                                                        onUpdateFilter { it.toggleItem(entry.left.preset.label) }
+                                                    },
+                                                    onSolo = {
+                                                        filterCursorIndex = index
+                                                        filterCursorCol = 0
+                                                        onUpdateFilter { it.soloItem(entry.left.preset.label) }
+                                                    }
+                                                )
+                                                if (entry.right != null) {
+                                                    MapGenieCategoryCell(
+                                                        cell = entry.right,
+                                                        atlasBitmap = atlasBitmap,
+                                                        isVisible = filterState.isItemVisible(entry.right.preset.label),
+                                                        isFocused = isRowCursor && filterCursorCol == 1,
+                                                        modifier = Modifier.weight(1f),
+                                                        onToggle = {
+                                                            filterCursorIndex = index
+                                                            filterCursorCol = 1
+                                                            onUpdateFilter { it.toggleItem(entry.right.preset.label) }
+                                                        },
+                                                        onSolo = {
+                                                            filterCursorIndex = index
+                                                            filterCursorCol = 1
+                                                            onUpdateFilter { it.soloItem(entry.right.preset.label) }
+                                                        }
+                                                    )
+                                                } else {
+                                                    Spacer(Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isControllerActive) {
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color.Black.copy(alpha = 0.22f))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    ControllerHintPill("A", "Toggle", Color.White)
+                                    ControllerHintPill("Y", "Only")
+                                    ControllerHintPill("LB", "All")
+                                    ControllerHintPill("RB", "None")
+                                }
                             }
                         }
                     }
+                }
 
-                    if (isControllerActive) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.25f))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            ControllerHintPill("A", "Toggle", Color.White)
-                            ControllerHintPill("Y", "Only")
-                            ControllerHintPill("LB", "All")
-                            ControllerHintPill("RB", "None")
-                        }
+                // Authentic MapGenie floating '<' collapse tab on the right edge of the sidebar!
+                Surface(
+                    onClick = { showLeftFilters = false },
+                    modifier = Modifier.padding(top = 18.dp),
+                    shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp),
+                    color = if (isPlumTheme) Color(0xF08B5585) else MapPointColors.SurfaceDark.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    shadowElevation = 10.dp
+                ) {
+                    Box(
+                        modifier = Modifier.size(width = 24.dp, height = 42.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronLeft,
+                            contentDescription = "Collapse Filters",
+                            tint = Color(0xFFFFFAFA),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -1722,6 +1805,61 @@ fun InteractiveMapScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MapGenieCategoryCell(
+    cell: CategoryCell,
+    atlasBitmap: ImageBitmap?,
+    isVisible: Boolean,
+    isFocused: Boolean,
+    modifier: Modifier = Modifier,
+    onToggle: () -> Unit,
+    onSolo: () -> Unit
+) {
+    val preset = cell.preset
+    val alpha = if (isVisible) 1f else 0.45f
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (isFocused) Color.White.copy(alpha = 0.20f) else Color.Transparent)
+            .combinedClickable(
+                onClick = onToggle,
+                onLongClick = onSolo
+            )
+            .padding(horizontal = 2.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        SpriteOrBlipIcon(
+            atlasBitmap = atlasBitmap,
+            spriteCol = preset.spriteCol,
+            spriteRow = preset.spriteRow,
+            iconKey = preset.iconKey,
+            color = preset.color,
+            sizeDp = 17,
+            alpha = alpha
+        )
+        Text(
+            text = preset.label.uppercase(),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.25.sp,
+            color = Color(0xFFFFFAFA).copy(alpha = alpha),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (cell.totalPins > 0) {
+            Text(
+                text = if (cell.foundPins > 0) "${cell.foundPins}/${cell.totalPins}" else "${cell.totalPins}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFFFFAFA).copy(alpha = if (isVisible) 0.92f else 0.45f)
+            )
         }
     }
 }

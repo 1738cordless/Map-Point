@@ -25,7 +25,7 @@ private val desktopBitmapCache = ConcurrentHashMap<String, ImageBitmap>()
 private fun loadDesktopDrawable(assetName: String): ImageBitmap? {
     desktopBitmapCache[assetName]?.let { return it }
     val cl = Thread.currentThread().contextClassLoader ?: PlatformAssetLoaderAnchor::class.java.classLoader
-    val candidates = listOf("$assetName.png", "$assetName.jpg", "$assetName.jpeg", assetName)
+    val candidates = listOf("$assetName.png", "$assetName.webp", "$assetName.jpg", "$assetName.jpeg", assetName)
     for (candidate in candidates) {
         val stream = cl.getResourceAsStream(candidate) ?: continue
         val bytes = stream.use { it.readBytes() }
@@ -66,6 +66,14 @@ actual fun defaultTileCacheDir(): File {
         ?: System.getProperty("user.home")
         ?: "."
     return File(localAppData, "MapPoint/map_tiles_v1").apply { mkdirs() }
+}
+
+actual fun loadRawTextAsset(name: String): String? {
+    return runCatching {
+        val cl = Thread.currentThread().contextClassLoader ?: PlatformAssetLoaderAnchor::class.java.classLoader
+        val stream = cl.getResourceAsStream("$name.json") ?: cl.getResourceAsStream(name) ?: return null
+        stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }.getOrNull()
 }
 
 actual fun openUrlInBrowser(url: String) {
