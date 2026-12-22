@@ -1,6 +1,6 @@
 # Map Point
 
-![Version](https://img.shields.io/badge/version-v0.9-E2B44D?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.0.0-E2B44D?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-34C77B?style=flat-square)
 ![Input](https://img.shields.io/badge/input-Controller%20%26%20Touch-5C8CE6?style=flat-square)
 ![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Jetpack%20Compose-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 ---
 
-## Curated Games (`v0.9` — 10 Titles)
+## Curated Games (`v1.0.0` — 10 Titles)
 
 | Game | Interactive Region | Reference |
 | :--- | :--- | :--- |

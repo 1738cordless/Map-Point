@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.cordless.mappoint.data.model.CuratedGameCatalog
@@ -49,23 +50,24 @@ fun MapPointApp(
     val games = CuratedGameCatalog.games
     val gameIds = remember { games.map { it.id } }
 
-    val allFilters by preferencesRepository
-        .observeAllFilterStates(gameIds)
-        .collectAsState(initial = emptyMap())
-    val favoriteIds by preferencesRepository
-        .favoriteGameIds
-        .collectAsState(initial = emptySet())
-    val lastOpenedGameId by preferencesRepository
-        .lastOpenedGameId
-        .collectAsState(initial = null)
+    // Remember the Flow instance so recompositions never recreate or reset it
+    val allFiltersFlow = remember(preferencesRepository, gameIds) {
+        preferencesRepository.observeAllFilterStates(gameIds)
+    }
+    val allFilters by allFiltersFlow.collectAsState(initial = emptyMap())
+    val favoriteIds by preferencesRepository.favoriteGameIds.collectAsState(initial = emptySet())
+    val lastOpenedGameId by preferencesRepository.lastOpenedGameId.collectAsState(initial = null)
     val updateState by appUpdater.state.collectAsState()
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: "hub"
 
     var showUpdaterDialog by remember { mutableStateOf(false) }
     var canInstallPackages by remember { mutableStateOf(appUpdater.canInstallPackages()) }
     var pendingInstallAfterPermission by remember { mutableStateOf(false) }
 
-    // Re-check install permission every time user returns from Android Settings!
-    DisposableEffect(lifecycleOwner, updateState, pendingInstallAfterPermission) {
+    // Re-check install permission on ON_RESUME without re-registering on every download tick
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val allowed = appUpdater.canInstallPackages()
@@ -83,7 +85,6 @@ fun MapPointApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Silent background update check on launch
     LaunchedEffect(Unit) {
         appUpdater.checkForUpdates(silent = true)
     }
@@ -92,23 +93,24 @@ fun MapPointApp(
         navController = navController,
         startDestination = "hub",
         enterTransition = {
-            slideInHorizontally(initialOffsetX = { it / 8 }, animationSpec = tween(260, easing = ConsoleEase)) +
-                fadeIn(tween(220, easing = ConsoleEase))
-        },
-        exitTransition = {
-            slideOutHorizontally(targetOffsetX = { -it / 12 }, animationSpec = tween(220, easing = ConsoleEase)) +
-                fadeOut(tween(180))
-        },
-        popEnterTransition = {
-            slideInHorizontally(initialOffsetX = { -it / 10 }, animationSpec = tween(240, easing = ConsoleEase)) +
+            slideInHorizontally(initialOffsetX = { it / 8 }, animationSpec = tween(240, easing = ConsoleEase)) +
                 fadeIn(tween(200, easing = ConsoleEase))
         },
+        exitTransition = {
+            slideOutHorizontally(targetOffsetX = { -it / 12 }, animationSpec = tween(200, easing = ConsoleEase)) +
+                fadeOut(tween(160))
+        },
+        popEnterTransition = {
+            slideInHorizontally(initialOffsetX = { -it / 10 }, animationSpec = tween(220, easing = ConsoleEase)) +
+                fadeIn(tween(180, easing = ConsoleEase))
+        },
         popExitTransition = {
-            slideOutHorizontally(targetOffsetX = { it / 8 }, animationSpec = tween(220, easing = ConsoleEase)) +
-                fadeOut(tween(180))
+            slideOutHorizontally(targetOffsetX = { it / 8 }, animationSpec = tween(200, easing = ConsoleEase)) +
+                fadeOut(tween(160))
         }
     ) {
         composable("hub") {
+            val hubInputActive = !showUpdaterDialog && currentRoute == "hub"
             HomeHubScreen(
                 games = games,
                 filterStates = allFilters,
@@ -117,9 +119,12 @@ fun MapPointApp(
                 currentVersion = appUpdater.currentVersion,
                 updateState = updateState,
                 isControllerActive = isControllerActive,
+                isInputActive = hubInputActive,
                 onOpenGame = { game, openFilters ->
                     scope.launch { preferencesRepository.recordGameOpened(game.id) }
-                    navController.navigate("map/${game.id}?openFilters=$openFilters")
+                    navController.navigate("map/${game.id}?openFilters=$openFilters") {
+                        launchSingleTop = true
+                    }
                 },
                 onToggleFavorite = { gameId ->
                     scope.launch { preferencesRepository.toggleFavorite(gameId) }
@@ -127,7 +132,13 @@ fun MapPointApp(
                 onOpenUpdater = {
                     canInstallPackages = appUpdater.canInstallPackages()
                     showUpdaterDialog = true
-                    scope.launch { appUpdater.checkForUpdates(silent = false) }
+                    val current = appUpdater.state.value
+                    if (current !is UpdateUiState.Downloading &&
+                        current !is UpdateUiState.ReadyToInstall &&
+                        current !is UpdateUiState.UpdateAvailable
+                    ) {
+                        scope.launch { appUpdater.checkForUpdates(silent = false) }
+                    }
                 },
                 onControllerUsed = onControllerUsed
             )
@@ -142,18 +153,24 @@ fun MapPointApp(
                     defaultValue = false
                 }
             )
-        ) { backStackEntry ->
-            val gameId = backStackEntry.arguments?.getString("gameId") ?: return@composable
-            val openFilters = backStackEntry.arguments?.getBoolean("openFilters") ?: false
+        ) { entry ->
+            val gameId = entry.arguments?.getString("gameId") ?: return@composable
+            val openFilters = entry.arguments?.getBoolean("openFilters") ?: false
             val game = CuratedGameCatalog.findById(gameId) ?: return@composable
             val filterState = allFilters[game.id] ?: SavedGameFilterState(gameId = game.id)
+            val mapInputActive = !showUpdaterDialog && currentRoute.startsWith("map/")
 
             InteractiveMapScreen(
                 game = game,
                 filterState = filterState,
                 isControllerActive = isControllerActive,
+                isInputActive = mapInputActive,
                 openFiltersInitially = openFilters,
-                onBack = { navController.popBackStack() },
+                onBack = {
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    }
+                },
                 onUpdateFilter = { transform ->
                     scope.launch {
                         preferencesRepository.updateFilterState(game.id, transform)
@@ -175,6 +192,9 @@ fun MapPointApp(
             currentVersion = appUpdater.currentVersion,
             canInstallPackages = canInstallPackages,
             onDismiss = {
+                if (appUpdater.state.value is UpdateUiState.Downloading) {
+                    appUpdater.cancelDownload()
+                }
                 showUpdaterDialog = false
                 pendingInstallAfterPermission = false
                 appUpdater.resetIfFinished()

@@ -23,7 +23,10 @@ enum class GamepadButton {
 
 /**
  * Activity-level hardware gamepad & D-pad input bus.
- * Captures real controller buttons and analog sticks before Compose focus or child views can drop them.
+ * - Consumes both ACTION_DOWN and ACTION_UP for mapped controller keys (no leaked clicks).
+ * - Filters repeatCount > 0 on action buttons (no double navigation).
+ * - Deduplicates DPAD vs HAT_X/Y presses within 70ms (no skipped cards).
+ * - Never swallows keyboard typing when not coming from a controller.
  */
 object GamepadInputBus {
     private val _isControllerActive = MutableStateFlow(false)
@@ -45,6 +48,8 @@ object GamepadInputBus {
     val buttons: SharedFlow<GamepadButton> = _buttons.asSharedFlow()
 
     private var lastStickNavMs = 0L
+    private var lastDirButton: GamepadButton? = null
+    private var lastDirMs = 0L
     private var lastHatX = 0f
     private var lastHatY = 0f
 
@@ -63,29 +68,43 @@ object GamepadInputBus {
             _isControllerActive.value = true
         }
 
-        if (event.action != KeyEvent.ACTION_DOWN) return false
-
         val mapped = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> GamepadButton.UP
             KeyEvent.KEYCODE_DPAD_DOWN -> GamepadButton.DOWN
             KeyEvent.KEYCODE_DPAD_LEFT -> GamepadButton.LEFT
             KeyEvent.KEYCODE_DPAD_RIGHT -> GamepadButton.RIGHT
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> GamepadButton.A
-            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> GamepadButton.B
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> GamepadButton.A
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (isControllerSource) GamepadButton.A else null
+            KeyEvent.KEYCODE_BUTTON_B -> GamepadButton.B
+            KeyEvent.KEYCODE_ESCAPE -> if (isControllerSource) GamepadButton.B else null
             KeyEvent.KEYCODE_BUTTON_X -> GamepadButton.X
             KeyEvent.KEYCODE_BUTTON_Y -> GamepadButton.Y
             KeyEvent.KEYCODE_BUTTON_L1 -> GamepadButton.LB
             KeyEvent.KEYCODE_BUTTON_R1 -> GamepadButton.RB
-            KeyEvent.KEYCODE_BUTTON_START -> GamepadButton.START
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> GamepadButton.START
             else -> null
         } ?: return false
 
-        // Do not swallow hardware keyboard typing when a text field is focused; only intercept real gamepad/dpad
-        if (!isControllerSource && mapped == GamepadButton.A && event.keyCode == KeyEvent.KEYCODE_ENTER) {
+        // Do not intercept pure keyboard arrows when no gamepad source
+        if (!isControllerSource && mapped in listOf(GamepadButton.UP, GamepadButton.DOWN, GamepadButton.LEFT, GamepadButton.RIGHT)) {
             return false
         }
 
-        _buttons.tryEmit(mapped)
+        // Consume ACTION_UP too so Compose doesn't fire stray synthetic clicks
+        if (event.action == KeyEvent.ACTION_UP) return true
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+
+        val isDirectional = mapped == GamepadButton.UP || mapped == GamepadButton.DOWN ||
+            mapped == GamepadButton.LEFT || mapped == GamepadButton.RIGHT
+
+        // Ignore held-key repeats on face/shoulder buttons
+        if (!isDirectional && event.repeatCount > 0) return true
+
+        if (isDirectional) {
+            emitDirectionalDedup(mapped)
+        } else {
+            _buttons.tryEmit(mapped)
+        }
         return true
     }
 
@@ -114,27 +133,35 @@ object GamepadInputBus {
         _rightStick.value = Offset(rx, ry)
         _triggerZoom.value = deadzone(rTrig - lTrig, 0.12f)
 
-        // Hat switch D-pad on many Android handhelds (Retroid / Odin / Xbox / 8BitDo)
+        // Hat switch D-pad deduplicated against KEYCODE_DPAD_*
         val hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
-        if (hatX < -0.5f && lastHatX >= -0.5f) _buttons.tryEmit(GamepadButton.LEFT)
-        if (hatX > 0.5f && lastHatX <= 0.5f) _buttons.tryEmit(GamepadButton.RIGHT)
-        if (hatY < -0.5f && lastHatY >= -0.5f) _buttons.tryEmit(GamepadButton.UP)
-        if (hatY > 0.5f && lastHatY <= 0.5f) _buttons.tryEmit(GamepadButton.DOWN)
+        if (hatX < -0.5f && lastHatX >= -0.5f) emitDirectionalDedup(GamepadButton.LEFT)
+        if (hatX > 0.5f && lastHatX <= 0.5f) emitDirectionalDedup(GamepadButton.RIGHT)
+        if (hatY < -0.5f && lastHatY >= -0.5f) emitDirectionalDedup(GamepadButton.UP)
+        if (hatY > 0.5f && lastHatY <= 0.5f) emitDirectionalDedup(GamepadButton.DOWN)
         lastHatX = hatX
         lastHatY = hatY
 
-        // Also emit discrete menu nav pulses when left stick is pushed past 0.65
+        // Discrete menu navigation pulses from left stick
         val now = SystemClock.uptimeMillis()
-        if (now - lastStickNavMs > 220L) {
+        if (now - lastStickNavMs > 210L) {
             when {
-                lx > 0.65f -> { _buttons.tryEmit(GamepadButton.RIGHT); lastStickNavMs = now }
-                lx < -0.65f -> { _buttons.tryEmit(GamepadButton.LEFT); lastStickNavMs = now }
-                ly > 0.65f -> { _buttons.tryEmit(GamepadButton.DOWN); lastStickNavMs = now }
-                ly < -0.65f -> { _buttons.tryEmit(GamepadButton.UP); lastStickNavMs = now }
+                lx > 0.65f -> { emitDirectionalDedup(GamepadButton.RIGHT); lastStickNavMs = now }
+                lx < -0.65f -> { emitDirectionalDedup(GamepadButton.LEFT); lastStickNavMs = now }
+                ly > 0.65f -> { emitDirectionalDedup(GamepadButton.DOWN); lastStickNavMs = now }
+                ly < -0.65f -> { emitDirectionalDedup(GamepadButton.UP); lastStickNavMs = now }
             }
         }
         return true
+    }
+
+    private fun emitDirectionalDedup(dir: GamepadButton) {
+        val now = SystemClock.uptimeMillis()
+        if (dir == lastDirButton && now - lastDirMs < 75L) return
+        lastDirButton = dir
+        lastDirMs = now
+        _buttons.tryEmit(dir)
     }
 
     private fun deadzone(value: Float, threshold: Float): Float =

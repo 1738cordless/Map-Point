@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,18 +74,24 @@ fun UpdaterDialog(
     onOpenInstallPermission: () -> Unit,
     onOpenReleasePage: (String) -> Unit
 ) {
-    // Hardware gamepad controls inside Updater Dialog (A = primary action, B = close)
-    LaunchedEffect(state, canInstallPackages) {
+    val latestState by rememberUpdatedState(state)
+    val latestCanInstall by rememberUpdatedState(canInstallPackages)
+
+    // Stable collector (never restarts during 10Hz download ticks!)
+    LaunchedEffect(Unit) {
         GamepadInputBus.buttons.collect { btn ->
+            val st = latestState
             when (btn) {
                 GamepadButton.B -> {
-                    if (state is UpdateUiState.Downloading) onCancelDownload() else onDismiss()
+                    if (st is UpdateUiState.Downloading) onCancelDownload() else onDismiss()
                 }
                 GamepadButton.A -> {
-                    when (state) {
-                        is UpdateUiState.UpdateAvailable -> onDownload(state.release)
+                    when (st) {
+                        is UpdateUiState.UpdateAvailable -> {
+                            if (st.release.apkDownloadUrl != null) onDownload(st.release)
+                        }
                         is UpdateUiState.ReadyToInstall -> {
-                            if (canInstallPackages) onInstallApk(state.apkFile) else onOpenInstallPermission()
+                            if (latestCanInstall) onInstallApk(st.apkFile) else onOpenInstallPermission()
                         }
                         is UpdateUiState.UpToDate -> onDismiss()
                         is UpdateUiState.Error -> onCheckAgain()
