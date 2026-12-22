@@ -1,23 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer compass ring -->
+    <!-- Sleek monochrome white teardrop map-pin with hollow center dot -->
     <path
-        android:strokeColor="#E8A838"
-        android:strokeWidth="3.2"
-        android:pathData="M54,24 A30,30 0 1,0 54,84 A30,30 0 1,0 54,24 Z" />
-    <!-- Map pin silhouette -->
-    <path
-        android:fillColor="#F5F7FA"
-        android:pathData="M54,32 C44.6,32 37,39.6 37,49 C37,61.2 54,77 54,77 C54,77 71,61.2 71,49 C71,39.6 63.4,32 54,32 Z" />
-    <!-- Inner reticle dot -->
-    <path
-        android:fillColor="#0B0E15"
-        android:pathData="M54,42 A7,7 0 1,0 54,56 A7,7 0 1,0 54,42 Z" />
-    <path
-        android:fillColor="#E8A838"
-        android:pathData="M54,45.5 A3.5,3.5 0 1,0 54,52.5 A3.5,3.5 0 1,0 54,45.5 Z" />
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,82 C46,69 32,57 32,44 C32,31.85 41.85,22 54,22 C66.15,22 76,31.85 76,44 C76,57 62,69 54,82 Z M54,35.5 A8.5,8.5 0 1,0 54,52.5 A8.5,8.5 0 1,0 54,35.5 Z" />
 </vector>

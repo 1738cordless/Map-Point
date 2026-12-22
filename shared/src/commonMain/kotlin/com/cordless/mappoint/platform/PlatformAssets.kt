@@ -5,7 +5,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.font.FontFamily
 import java.io.File
+
+@Composable
+expect fun rememberBrandFontFamily(): FontFamily
 
 /**
  * Cross-platform image & utility bridge implemented for Android (R.drawable + BitmapFactory)

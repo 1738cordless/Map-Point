@@ -98,6 +98,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import com.cordless.mappoint.platform.DesktopWindowControlButtons
+import com.cordless.mappoint.platform.LocalDesktopWindowChrome
 import com.cordless.mappoint.platform.desktopMouseWheelZoom
 import com.cordless.mappoint.platform.rememberAppImageBitmap
 import com.cordless.mappoint.platform.rememberAppPainter
@@ -381,6 +383,53 @@ fun InteractiveMapScreen(
         val fitH = vh * 0.98f
         val fitW = fitH * aspect
         return if (fitW <= vw) fitW to fitH else vw to (vw / aspect)
+    }
+
+    /**
+     * Automatically frames the playable landmass (2nd..98th percentile of real markers) to fill ~84%
+     * of the screen so NO map ever opens zoomed way out into a tiny dot!
+     */
+    fun computeAutoFitCamera(
+        pins: List<ResolvedPin>,
+        vw: Float,
+        vh: Float,
+        bmp: ImageBitmap?
+    ): Pair<Float, Offset> {
+        if (vw <= 0f || vh <= 0f || pins.size < 3) return 1.15f to Offset.Zero
+        val xs = pins.map { it.pin.x }.sorted()
+        val ys = pins.map { it.pin.y }.sorted()
+        val lo = (pins.size * 0.02f).toInt().coerceIn(0, pins.lastIndex)
+        val hi = (pins.size * 0.98f).toInt().coerceIn(lo, pins.lastIndex)
+        val minX = xs[lo]
+        val maxX = xs[hi]
+        val minY = ys[lo]
+        val maxY = ys[hi]
+        val spanX = (maxX - minX).coerceAtLeast(0.18f)
+        val spanY = (maxY - minY).coerceAtLeast(0.18f)
+        val (baseW, baseH) = computeMapDims(vw, vh, bmp)
+        val zoomX = (vw * 0.84f) / (baseW * spanX)
+        val zoomY = (vh * 0.84f) / (baseH * spanY)
+        val fitZoom = minOf(zoomX, zoomY).coerceIn(1.08f, 3.25f)
+        val centerX = (minX + maxX) * 0.5f
+        val centerY = (minY + maxY) * 0.5f
+        val rawPan = Offset(
+            x = -(centerX - 0.5f) * baseW * fitZoom,
+            y = -(centerY - 0.5f) * baseH * fitZoom
+        )
+        return fitZoom to rawPan
+    }
+
+    var lastFittedKey by remember { mutableStateOf("") }
+    LaunchedEffect(game.id, activeSubRegion?.id, viewportSize, allResolvedPins.size, baseMapBitmap) {
+        val vw = viewportSize.width.toFloat()
+        val vh = viewportSize.height.toFloat()
+        val fitKey = "${game.id}_${activeSubRegion?.id ?: "main"}"
+        if (vw > 0f && vh > 0f && lastFittedKey != fitKey) {
+            val (fitZ, fitP) = computeAutoFitCamera(allResolvedPins, vw, vh, baseMapBitmap)
+            zoom = fitZ
+            panOffset = fitP
+            lastFittedKey = fitKey
+        }
     }
 
     fun clampPan(rawPan: Offset, curZoom: Float, vw: Float, vh: Float, bmp: ImageBitmap?): Offset {
@@ -984,6 +1033,19 @@ fun InteractiveMapScreen(
             }
         }
 
+        // Slim invisible top-center window drag zone on Windows (zero visible bar — 100% full-bleed map!)
+        val desktopChrome = LocalDesktopWindowChrome.current
+        if (desktopChrome != null) {
+            desktopChrome.dragArea(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(0.36f)
+                    .height(22.dp)
+            ) {
+                Spacer(Modifier.fillMaxSize())
+            }
+        }
+
         // Compact Floating Top-Left HUD Island (open map breathes cleanly in the center — zero stretched bar!)
         Surface(
             modifier = Modifier
@@ -1189,6 +1251,16 @@ fun InteractiveMapScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+
+                if (desktopChrome != null) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(Color.White.copy(alpha = 0.14f))
+                    )
+                    DesktopWindowControlButtons(chrome = desktopChrome)
+                }
             }
         }
 
@@ -1339,8 +1411,14 @@ fun InteractiveMapScreen(
                     panOffset = res.second
                 }
                 MapControlButton(Icons.Rounded.MyLocation, "Recenter") {
-                    panOffset = Offset.Zero
-                    zoom = 1.0f
+                    val (fitZ, fitP) = computeAutoFitCamera(
+                        allResolvedPins,
+                        viewportSize.width.toFloat(),
+                        viewportSize.height.toFloat(),
+                        baseMapBitmap
+                    )
+                    zoom = fitZ
+                    panOffset = fitP
                 }
 
                 // Authentic GTA VI MapGenie Day | Night pill toggle

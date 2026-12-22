@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -48,6 +51,16 @@ private fun decodeAndroidDrawable(context: Context, assetName: String): ImageBit
         androidBitmapCache[assetName] = bmp
     }
     return bmp
+}
+
+@SuppressLint("DiscouragedApi")
+@Composable
+actual fun rememberBrandFontFamily(): FontFamily {
+    val context = LocalContext.current
+    return remember {
+        val resId = context.resources.getIdentifier("fredoka_bold", "font", context.packageName)
+        if (resId != 0) FontFamily(Font(resId, FontWeight.Bold)) else FontFamily.SansSerif
+    }
 }
 
 @Composable

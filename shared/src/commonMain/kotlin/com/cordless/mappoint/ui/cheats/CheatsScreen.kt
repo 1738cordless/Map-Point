@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import com.cordless.mappoint.data.model.CheatCategory
 import com.cordless.mappoint.data.model.CheatEntry
 import com.cordless.mappoint.data.model.Gta6CheatsCatalog
+import com.cordless.mappoint.platform.DesktopWindowControlButtons
+import com.cordless.mappoint.platform.LocalDesktopWindowChrome
 import com.cordless.mappoint.ui.controller.ControllerHintPill
 import com.cordless.mappoint.ui.controller.GamepadButton
 import com.cordless.mappoint.ui.controller.GamepadInputBus
@@ -197,7 +199,8 @@ fun CheatsScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Clean, Restrained Top Header (Centered Reading Width)
+            // Clean, Restrained Top Header (Centered Reading Width + integrated Windows controls)
+            val desktopChrome = LocalDesktopWindowChrome.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,9 +209,8 @@ fun CheatsScreen(
             ) {
                 Row(
                     modifier = Modifier
-                        .widthIn(max = 920.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -227,20 +229,28 @@ fun CheatsScreen(
                         )
                     }
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Grand Theft Auto VI Cheats",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MapPointColors.InkPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "$totalMatching codes · PS5 & Xbox Series X|S",
-                            fontSize = 12.sp,
-                            color = MapPointColors.InkSecondary
-                        )
+                    val titleBlock: @Composable () -> Unit = {
+                        Column {
+                            Text(
+                                text = "Grand Theft Auto VI Cheats",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MapPointColors.InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$totalMatching codes · PS5 & Xbox Series X|S",
+                                fontSize = 12.sp,
+                                color = MapPointColors.InkSecondary
+                            )
+                        }
+                    }
+
+                    if (desktopChrome != null) {
+                        desktopChrome.dragArea(Modifier.weight(1f)) { titleBlock() }
+                    } else {
+                        Box(modifier = Modifier.weight(1f)) { titleBlock() }
                     }
 
                     // Compact minimal search input
@@ -250,6 +260,16 @@ fun CheatsScreen(
                             onQueryChange = { searchQuery = it },
                             modifier = Modifier.width(240.dp)
                         )
+                    }
+
+                    if (desktopChrome != null) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(20.dp)
+                                .background(KeycapBorder)
+                        )
+                        DesktopWindowControlButtons(chrome = desktopChrome)
                     }
                 }
 

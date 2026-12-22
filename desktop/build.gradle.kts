@@ -21,9 +21,10 @@ kotlin {
 sourceSets {
     main {
         resources {
-            // Reuse the exact same genuine MapGenie maps, atlases, datasets, art & logos from Android (zero duplication!)
+            // Reuse the exact same maps, atlases, datasets, fonts, art & logos from Android (zero duplication!)
             srcDir(rootProject.file("app/src/main/res/drawable-nodpi"))
             srcDir(rootProject.file("app/src/main/res/raw"))
+            srcDir(rootProject.file("app/src/main/res/font"))
         }
     }
 }
@@ -43,7 +44,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "Map Point"
-            packageVersion = "1.9.0"
+            packageVersion = "2.0.0"
             description = "Curated Native Interactive Game Map Atlas"
             vendor = "1738cordless"
 

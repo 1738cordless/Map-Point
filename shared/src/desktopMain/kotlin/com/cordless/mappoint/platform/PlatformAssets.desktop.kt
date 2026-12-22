@@ -13,6 +13,9 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
 import org.jetbrains.skia.Image
 import java.awt.Desktop
 import java.io.File
@@ -39,6 +42,15 @@ private fun loadDesktopDrawable(assetName: String): ImageBitmap? {
 }
 
 private object PlatformAssetLoaderAnchor
+
+@Composable
+actual fun rememberBrandFontFamily(): FontFamily {
+    return remember {
+        runCatching {
+            FontFamily(Font(resource = "fredoka_bold.ttf", weight = FontWeight.Bold))
+        }.getOrDefault(FontFamily.SansSerif)
+    }
+}
 
 @Composable
 actual fun rememberAppPainter(assetName: String): Painter {

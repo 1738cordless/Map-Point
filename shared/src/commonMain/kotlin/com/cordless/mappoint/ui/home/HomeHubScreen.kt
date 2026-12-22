@@ -78,7 +78,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import com.cordless.mappoint.platform.DesktopWindowControlButtons
+import com.cordless.mappoint.platform.LocalDesktopWindowChrome
 import com.cordless.mappoint.platform.rememberAppPainter
+import com.cordless.mappoint.ui.theme.MapPointLogo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -230,46 +233,28 @@ fun HomeHubScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
-            // Crisp Matte Top Bar
+            // Single Unified Top Bar: sleek monochrome white drop-pin + bubbly logo on left, actions + window controls on right
+            val desktopChrome = LocalDesktopWindowChrome.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MapPointColors.SurfaceDark)
-                            .border(1.dp, MapPointColors.BorderStrong, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Explore,
-                            contentDescription = null,
-                            tint = MapPointColors.AmberAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
+                if (desktopChrome != null) {
+                    desktopChrome.dragArea(Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            MapPointLogo(iconSize = 21.dp, fontSizeSp = 19f)
+                        }
                     }
-                    Column {
-                        Text(
-                            text = "MAP POINT",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 2.sp,
-                            color = MapPointColors.InkPrimary
-                        )
-                        Text(
-                            text = "${games.size} Native Interactive Atlases",
-                            fontSize = 11.sp,
-                            color = MapPointColors.InkMuted
-                        )
+                } else {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        MapPointLogo(iconSize = 21.dp, fontSizeSp = 19f)
                     }
                 }
 
@@ -281,12 +266,14 @@ fun HomeHubScreen(
                         onClick = {
                             searchVisible = !searchVisible
                             if (!searchVisible) searchQuery = ""
-                        }
+                        },
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = MapPointColors.InkSecondary
+                            tint = MapPointColors.InkSecondary,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
@@ -325,6 +312,17 @@ fun HomeHubScreen(
                                 )
                             }
                         }
+                    }
+
+                    if (desktopChrome != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .width(1.dp)
+                                .height(20.dp)
+                                .background(MapPointColors.BorderStrong)
+                        )
+                        DesktopWindowControlButtons(chrome = desktopChrome)
                     }
                 }
             }
