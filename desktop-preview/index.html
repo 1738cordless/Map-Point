@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Map Point — Desktop &amp; Handheld Preview (v0.6)</title>
+<title>Map Point — Desktop &amp; Handheld Preview (v0.8)</title>
 <style>
   :root {
     --bg: #0A0B0E;
@@ -361,7 +361,7 @@
   <div class="studio-bar">
     <div class="studio-left">
       <span class="studio-tag">PREVIEW STUDIO</span>
-      <span>Map Point v0.6 · Live Genuine MapGenie Engine</span>
+      <span>Map Point v0.8 · 10 Curated Games</span>
     </div>
     <div class="device-switcher">
       <button class="device-btn active" data-mode="handheld">Handheld 16:9</button>
@@ -469,7 +469,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <div>
                 <div style="font-size:15px;font-weight:700;">Map Point Updater</div>
-                <div style="font-size:11px;color:var(--ink-2);">Installed v0.6 · 1738cordless/Map-Point</div>
+                <div style="font-size:11px;color:var(--ink-2);">Installed v0.8 · 1738cordless/Map-Point</div>
               </div>
               <button class="icon-btn" id="closeUpdaterBtn"></button>
             </div>
@@ -562,6 +562,61 @@ const GAMES = [
     mapGenieUrl: 'https://mapgenie.io/mortal-shell-ii/maps/fallgrim',
     keyArt: '/assets/art_mortal_shell_2.jpg',
     logo: '/assets/logo_mortal_shell_2.png'
+  },
+  {
+    id: 'skull-and-bones',
+    title: 'Skull and Bones',
+    subtitle: 'Indian Ocean Outposts, Shipwrecks & Manufactories',
+    regionName: 'Indian Ocean',
+    studio: 'Ubisoft Singapore',
+    releaseYear: '2024',
+    mapGenieUrl: 'https://mapgenie.io/skull-and-bones/maps/indian-ocean',
+    keyArt: '/assets/art_skull_and_bones.jpg',
+    logo: '/assets/logo_skull_and_bones.png'
+  },
+  {
+    id: 'gotham-knights',
+    title: 'Gotham Knights',
+    subtitle: 'Batarangs, Landmarks, Street Art & Hidden Caches',
+    regionName: 'Gotham City',
+    studio: 'WB Games Montréal',
+    releaseYear: '2022',
+    mapGenieUrl: 'https://mapgenie.io/gotham-knights/maps/gotham-city',
+    keyArt: '/assets/art_gotham_knights.jpg',
+    logo: '/assets/logo_gotham_knights.png'
+  },
+  {
+    id: 'dying-light',
+    title: 'Dying Light',
+    subtitle: 'Harran Safe Zones, Blueprints, Flags & Quarantine Zones',
+    regionName: 'Harran (Slums & Old Town)',
+    studio: 'Techland',
+    releaseYear: '2015',
+    mapGenieUrl: 'https://mapgenie.io/dying-light/maps/slums',
+    keyArt: '/assets/art_dying_light.jpg',
+    logo: '/assets/logo_dying_light.png'
+  },
+  {
+    id: 'dying-light-2',
+    title: 'Dying Light 2 Stay Human',
+    subtitle: 'Villedor Inhibitors, Windmills, GRE Anomalies & Metro',
+    regionName: 'Villedor',
+    studio: 'Techland',
+    releaseYear: '2022',
+    mapGenieUrl: 'https://mapgenie.io/dying-light-2/maps/villedor',
+    keyArt: '/assets/art_dying_light_2.jpg',
+    logo: '/assets/logo_dying_light_2.png'
+  },
+  {
+    id: 'sons-of-the-forest',
+    title: 'Sons of the Forest',
+    subtitle: 'Caves, Maintenance Bunkers, Keycards & Weapons',
+    regionName: 'The Island',
+    studio: 'Endnight Games',
+    releaseYear: '2024',
+    mapGenieUrl: 'https://mapgenie.io/sons-of-the-forest/maps/world',
+    keyArt: '/assets/art_sons_of_the_forest.jpg',
+    logo: '/assets/logo_sons_of_the_forest.png'
   }
 ];
 
@@ -578,7 +633,7 @@ let currentMapUrl = '';
 
 document.getElementById('brandMark').innerHTML = UI.compass;
 document.getElementById('toggleSearchBtn').innerHTML = UI.search;
-document.getElementById('openUpdaterBtn').innerHTML = `${UI.download}<span>v0.6</span>`;
+document.getElementById('openUpdaterBtn').innerHTML = `${UI.download}<span>v0.8</span>`;
 document.getElementById('hubSearchIcon').innerHTML = UI.search;
 document.getElementById('heroOpenBtn').innerHTML = `${UI.map}<span>Open Interactive Map</span>`;
 document.getElementById('mapBackBtn').innerHTML = UI.arrowLeft;

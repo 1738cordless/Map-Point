@@ -317,6 +317,116 @@ object CuratedGameCatalog {
                 MapCategoryPreset("shrines", "Shrines", "Combat & World", "shrine", Color(0xFFFB923C), listOf("shrine", "checkpoint", "bonfire")),
                 MapCategoryPreset("npcs", "NPCs & Merchants", "Combat & World", "npc", Color(0xFF4ADE80), listOf("npc", "merchant", "sester", "vlas"))
             )
+        ),
+        GameMapEntry(
+            id = "skull-and-bones",
+            title = "Skull and Bones",
+            subtitle = "Indian Ocean Outposts, Shipwrecks & Manufactories",
+            regionName = "Indian Ocean",
+            studio = "Ubisoft Singapore",
+            releaseYear = "2024",
+            mapGenieUrl = "https://mapgenie.io/skull-and-bones/maps/indian-ocean",
+            mapGenieSlug = "skull-and-bones",
+            accentColor = Color(0xFFE5A93C),
+            keyArtRes = R.drawable.art_skull_and_bones,
+            logoRes = R.drawable.logo_skull_and_bones,
+            mapPreviewRes = R.drawable.map_preview_skull_and_bones,
+            categories = listOf(
+                MapCategoryPreset("sb-dens", "Pirate Dens & Outposts", "Locations", "safehouse", Color(0xFF4ADE80), listOf("den", "outpost")),
+                MapCategoryPreset("sb-forts", "Forts & Settlements", "Locations", "landmark", Color(0xFFF87171), listOf("fort", "settlement")),
+                MapCategoryPreset("sb-manufactories", "Manufactories", "Empire & Trade", "bank", Color(0xFFFACC15), listOf("manufactory", "foundry")),
+                MapCategoryPreset("sb-shipwrecks", "Shipwrecks & Treasures", "Loot & Plunder", "chest", Color(0xFFFB923C), listOf("shipwreck", "treasure")),
+                MapCategoryPreset("sb-bosses", "Sea Monsters & Bosses", "Combat", "boss", Color(0xFFEF4444), listOf("monster", "boss", "ghost ship")),
+                MapCategoryPreset("sb-merchants", "Vendors & Helm", "Empire & Trade", "shop", Color(0xFF38BDF8), listOf("vendor", "merchant", "helm"))
+            )
+        ),
+        GameMapEntry(
+            id = "gotham-knights",
+            title = "Gotham Knights",
+            subtitle = "Batarangs, Landmarks, Street Art & Hidden Caches",
+            regionName = "Gotham City",
+            studio = "WB Games Montréal",
+            releaseYear = "2022",
+            mapGenieUrl = "https://mapgenie.io/gotham-knights/maps/gotham-city",
+            mapGenieSlug = "gotham-knights",
+            accentColor = Color(0xFF60A5FA),
+            keyArtRes = R.drawable.art_gotham_knights,
+            logoRes = R.drawable.logo_gotham_knights,
+            mapPreviewRes = R.drawable.map_preview_gotham_knights,
+            categories = listOf(
+                MapCategoryPreset("gk-batarangs", "Batarangs", "Collectibles", "collectible", Color(0xFFFACC15), listOf("batarang")),
+                MapCategoryPreset("gk-landmarks", "Landmarks", "Collectibles", "landmark", Color(0xFF60A5FA), listOf("landmark", "historia")),
+                MapCategoryPreset("gk-streetart", "Street Art", "Collectibles", "mural", Color(0xFFC084FC), listOf("street art", "mural")),
+                MapCategoryPreset("gk-historia", "Historia Strigidae", "Collectibles", "book", Color(0xFFF472B6), listOf("historia", "strigidae")),
+                MapCategoryPreset("gk-caches", "Batman Caches", "Gear & Missions", "chest", Color(0xFF4ADE80), listOf("cache", "batman")),
+                MapCategoryPreset("gk-fasttravel", "Fast Travel Points", "Locations", "fasttravel", Color(0xFF38BDF8), listOf("fast travel", "belfry"))
+            )
+        ),
+        GameMapEntry(
+            id = "dying-light",
+            title = "Dying Light",
+            subtitle = "Harran Safe Zones, Blueprints, Flags & Quarantine Zones",
+            regionName = "Harran (Slums & Old Town)",
+            studio = "Techland",
+            releaseYear = "2015",
+            mapGenieUrl = "https://mapgenie.io/dying-light/maps/slums",
+            mapGenieSlug = "dying-light",
+            accentColor = Color(0xFFF59E0B),
+            keyArtRes = R.drawable.art_dying_light,
+            logoRes = R.drawable.logo_dying_light,
+            mapPreviewRes = R.drawable.map_preview_dying_light,
+            categories = listOf(
+                MapCategoryPreset("dl1-safezones", "Safe Zones", "Locations", "safehouse", Color(0xFF4ADE80), listOf("safe zone", "tower")),
+                MapCategoryPreset("dl1-quarantine", "Quarantine Zones", "Locations", "dungeon", Color(0xFFEF4444), listOf("quarantine")),
+                MapCategoryPreset("dl1-blueprints", "Blueprints", "Gear & Loot", "card", Color(0xFF38BDF8), listOf("blueprint")),
+                MapCategoryPreset("dl1-statues", "Zombie Statues", "Collectibles", "collectible", Color(0xFFFACC15), listOf("statue")),
+                MapCategoryPreset("dl1-flags", "Flags", "Collectibles", "landmark", Color(0xFFFB923C), listOf("flag")),
+                MapCategoryPreset("dl1-notes", "Notes & Voice Mails", "Collectibles", "book", Color(0xFFE2E8F0), listOf("note", "voicemail", "journal"))
+            )
+        ),
+        GameMapEntry(
+            id = "dying-light-2",
+            title = "Dying Light 2 Stay Human",
+            subtitle = "Villedor Inhibitors, Windmills, GRE Anomalies & Metro",
+            regionName = "Villedor",
+            studio = "Techland",
+            releaseYear = "2022",
+            mapGenieUrl = "https://mapgenie.io/dying-light-2/maps/villedor",
+            mapGenieSlug = "dying-light-2",
+            accentColor = Color(0xFFEF4444),
+            keyArtRes = R.drawable.art_dying_light_2,
+            logoRes = R.drawable.logo_dying_light_2,
+            mapPreviewRes = R.drawable.map_preview_dying_light_2,
+            categories = listOf(
+                MapCategoryPreset("dl2-inhibitors", "Inhibitors", "Upgrades", "shrine", Color(0xFF38BDF8), listOf("inhibitor")),
+                MapCategoryPreset("dl2-windmills", "Windmills & Safe Zones", "Locations", "safehouse", Color(0xFF4ADE80), listOf("windmill", "safe zone")),
+                MapCategoryPreset("dl2-metro", "Metro Stations", "Locations", "fasttravel", Color(0xFFFACC15), listOf("metro", "fast travel")),
+                MapCategoryPreset("dl2-gre", "GRE Anomalies & Labs", "Combat", "boss", Color(0xFFEF4444), listOf("gre", "anomaly", "quarantine")),
+                MapCategoryPreset("dl2-airdrops", "Military Airdrops", "Loot & Gear", "chest", Color(0xFFFB923C), listOf("airdrop", "military")),
+                MapCategoryPreset("dl2-mementos", "Mementos & Tapes", "Collectibles", "book", Color(0xFFC084FC), listOf("memento", "tape", "graffiti"))
+            )
+        ),
+        GameMapEntry(
+            id = "sons-of-the-forest",
+            title = "Sons of the Forest",
+            subtitle = "Caves, Maintenance Bunkers, Keycards & Weapons",
+            regionName = "The Island",
+            studio = "Endnight Games",
+            releaseYear = "2024",
+            mapGenieUrl = "https://mapgenie.io/sons-of-the-forest/maps/world",
+            mapGenieSlug = "sons-of-the-forest",
+            accentColor = Color(0xFF34D399),
+            keyArtRes = R.drawable.art_sons_of_the_forest,
+            logoRes = R.drawable.logo_sons_of_the_forest,
+            mapPreviewRes = R.drawable.map_preview_sons_of_the_forest,
+            categories = listOf(
+                MapCategoryPreset("sotf-caves", "Caves", "Locations", "dungeon", Color(0xFFFB923C), listOf("cave")),
+                MapCategoryPreset("sotf-bunkers", "Bunkers & Hatches", "Locations", "safehouse", Color(0xFF60A5FA), listOf("bunker", "maintenance", "hatch")),
+                MapCategoryPreset("sotf-weapons", "Weapons & Tools", "Equipment", "weapon", Color(0xFFF87171), listOf("weapon", "katana", "shotgun", "rebreather", "shovel")),
+                MapCategoryPreset("sotf-keycards", "Keycards & GPS", "Key Items", "card", Color(0xFFFACC15), listOf("keycard", "gps", "locator")),
+                MapCategoryPreset("sotf-camps", "Abandoned Camps & Villages", "Locations", "landmark", Color(0xFF4ADE80), listOf("camp", "village", "heli")),
+                MapCategoryPreset("sotf-printers", "3D Printers", "Equipment", "chest", Color(0xFFC084FC), listOf("printer", "3d printer"))
+            )
         )
     )
 

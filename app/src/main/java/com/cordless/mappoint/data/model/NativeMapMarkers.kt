@@ -18,6 +18,11 @@ object NativeMapMarkers {
         "sunset-overdrive" -> sunsetOverdrivePins
         "minecraft-dungeons-2" -> mcd2Pins
         "mortal-shell-2" -> mortalShell2Pins
+        "skull-and-bones" -> skullAndBonesPins
+        "gotham-knights" -> gothamKnightsPins
+        "dying-light" -> dyingLight1Pins
+        "dying-light-2" -> dyingLight2Pins
+        "sons-of-the-forest" -> sonsOfTheForestPins
         else -> emptyList()
     }
 
@@ -110,5 +115,57 @@ object NativeMapMarkers {
         NativeMapPin("ms-6", "Quenching Acid Pickup", "Permanent Pickups", "Abandoned Camp", "Increases weapon damage at the anvil.", 0.68f, 0.57f),
         NativeMapPin("ms-7", "Sester Genessa Shrine", "Shrines", "Fallgrim Tower", "Unlock shell abilities and restore health.", 0.51f, 0.55f),
         NativeMapPin("ms-8", "Vlas the Merchant", "NPCs & Merchants", "Fallgrim Tower", "Sells roasted rats, quenching acid, and tools.", 0.54f, 0.51f)
+    )
+
+    private val skullAndBonesPins = listOf(
+        NativeMapPin("sb-1", "Sainte-Anne Pirate Den", "Pirate Dens & Outposts", "Red Isle", "Primary pirate hub with Blacksmith, Carpenter, and Helm Empire office.", 0.44f, 0.56f),
+        NativeMapPin("sb-2", "Telok Penjarah Den", "Pirate Dens & Outposts", "East Indies", "Eastern pirate sanctuary and high-tier blueprint vendors.", 0.78f, 0.42f),
+        NativeMapPin("sb-3", "Fort Premie", "Forts & Settlements", "Red Isle", "Heavily fortified Compagnie Royale stronghold — high plunder yield.", 0.36f, 0.63f),
+        NativeMapPin("sb-4", "Guérande Manufactory", "Manufactories", "Red Isle", "Produces Pieces of Eight once captured in Hostile Takeover.", 0.49f, 0.48f),
+        NativeMapPin("sb-5", "Sunken Royal Galleon", "Shipwrecks & Treasures", "Coast of Africa", "Use a crowbar to pry open the captain's chest.", 0.25f, 0.45f),
+        NativeMapPin("sb-6", "Kuharibu Sea Monster", "Sea Monsters & Bosses", "Open Seas", "Colossal sea beast hunting the deep reef trench.", 0.61f, 0.66f),
+        NativeMapPin("sb-7", "Overseer's Helm Outpost", "Vendors & Helm", "East Indies", "Trade sugar cane and poppy contraband for gold.", 0.71f, 0.52f)
+    )
+
+    private val gothamKnightsPins = listOf(
+        NativeMapPin("gk-1", "Belfry Clock Tower", "Fast Travel Points", "Downtown Gotham", "Main Knights headquarters and workbench.", 0.50f, 0.49f),
+        NativeMapPin("gk-2", "Wayne Tower Batarang", "Batarangs", "Financial District", "Perched on the gargoyle spire facing south.", 0.56f, 0.44f),
+        NativeMapPin("gk-3", "Elliot Center Batarang", "Batarangs", "New Gotham", "High ledge above the neon plaza sign.", 0.41f, 0.38f),
+        NativeMapPin("gk-4", "Gotham Cathedral Landmark", "Landmarks", "Old Gotham", "Historic plaque beside the arched courtyard entrance.", 0.63f, 0.58f),
+        NativeMapPin("gk-5", "Bowery Alley Street Art", "Street Art", "The Bowery", "Large mural painted under the elevated rail overpass.", 0.34f, 0.55f),
+        NativeMapPin("gk-6", "Court of Owls Page #04", "Historia Strigidae", "Tricorner Island", "Hidden owl emblem carved behind the stone seawall.", 0.52f, 0.72f),
+        NativeMapPin("gk-7", "Batman Supply Cache #02", "Batman Caches", "North Gotham", "Timed rooftop grapple run to unlock Bruce's cache.", 0.46f, 0.27f)
+    )
+
+    private val dyingLight1Pins = listOf(
+        NativeMapPin("dl1-1", "The Tower Safe Zone", "Safe Zones", "The Slums", "Main runner HQ with Quartermaster, stash, and shops.", 0.52f, 0.46f),
+        NativeMapPin("dl1-2", "Infamy Bridge Safe Zone", "Safe Zones", "The Slums", "High-altitude safe zone atop the broken suspension tower.", 0.79f, 0.38f),
+        NativeMapPin("dl1-3", "Stuffed Turtle Quarantine", "Quarantine Zones", "The Slums", "Fastest Relief Package farming zone in Harran.", 0.41f, 0.58f),
+        NativeMapPin("dl1-4", "EXPcalibur Blueprint", "Blueprints", "Southeast Coast", "Pull the sword from the zombie on the tiny coastal rock island.", 0.83f, 0.73f),
+        NativeMapPin("dl1-5", "Korek Machete Blueprint", "Blueprints", "North Slums", "Hidden blue toolbox on the apartment rooftop — kick 75 times.", 0.47f, 0.31f),
+        NativeMapPin("dl1-6", "Golden Zombie Statue #11", "Zombie Statues", "Old Town", "On the fountain rim inside the central square.", 0.62f, 0.52f),
+        NativeMapPin("dl1-7", "Radio Tower Flag #03", "Flags", "The Slums", "Climb the antenna mast for the collectible flag.", 0.32f, 0.42f),
+        NativeMapPin("dl1-8", "Battle Journal #06", "Notes & Voice Mails", "Slums Rail Yard", "Inside the derailed passenger train car.", 0.37f, 0.66f)
+    )
+
+    private val dyingLight2Pins = listOf(
+        NativeMapPin("dl2-1", "GRE Inhibitor Crate #04", "Inhibitors", "Trinity · Old Villedor", "Locked inside the GRE quarantine container — use GRE Key.", 0.39f, 0.44f),
+        NativeMapPin("dl2-2", "Central Loop Inhibitor #19", "Inhibitors", "Downtown", "High rooftop military supply drop.", 0.64f, 0.53f),
+        NativeMapPin("dl2-3", "Alder Windmill", "Windmills & Safe Zones", "Horseshoe", "Climb the rotating blades to unlock the safe zone.", 0.45f, 0.36f),
+        NativeMapPin("dl2-4", "VNC Tower Metro Station", "Metro Stations", "Downtown", "Fast travel hub right beneath the tallest skyscraper.", 0.61f, 0.49f),
+        NativeMapPin("dl2-5", "GRE Anomaly C-A-01", "GRE Anomalies & Labs", "Quarry End", "Defeat the Revenant at night to loot the GRE container.", 0.33f, 0.59f),
+        NativeMapPin("dl2-6", "Sunken Military Airdrop", "Military Airdrops", "Newfound Lost Lands", "High-level artifact weapon chest in the flooded district.", 0.74f, 0.71f),
+        NativeMapPin("dl2-7", "Bazaar Memento Tape", "Mementos & Tapes", "Trinity", "Resting on the craftsman's table inside the church.", 0.48f, 0.52f)
+    )
+
+    private val sonsOfTheForestPins = listOf(
+        NativeMapPin("sotf-1", "Rebreather Beach Cave", "Caves", "North Coast", "Coastal cave containing the Rebreather and Stun Gun.", 0.46f, 0.24f),
+        NativeMapPin("sotf-2", "Rope Gun Cave", "Caves", "West Forest", "Essential cave for the Zipline Rope Gun and Cross.", 0.31f, 0.48f),
+        NativeMapPin("sotf-3", "Shovel Cave", "Caves", "Central Mountain", "Requires Rebreather & Rope Gun; contains the Shovel.", 0.48f, 0.55f),
+        NativeMapPin("sotf-4", "Maintenance Bunker A", "Bunkers & Hatches", "Northwest Woods", "Dig open hatch to get the Maintenance Keycard and Fire Axe.", 0.36f, 0.36f),
+        NativeMapPin("sotf-5", "Residential Bunker (Katana)", "Weapons & Tools", "East Foothills", "Home to the Katana, Golden Armor, and Putter.", 0.73f, 0.58f),
+        NativeMapPin("sotf-6", "VIP Keycard — Food Bunker", "Keycards & GPS", "West River", "Inside the security room past the hydroponic bays.", 0.27f, 0.41f),
+        NativeMapPin("sotf-7", "3D Printer Bunker", "3D Printers", "West Foothills", "Craft Tech Mesh, Flask, Sled, and Arrows using resin.", 0.34f, 0.52f),
+        NativeMapPin("sotf-8", "Crash Site Camp", "Abandoned Camps & Villages", "West Beach", "Starting helicopter crash supplies and GPS tracker.", 0.24f, 0.57f)
     )
 }

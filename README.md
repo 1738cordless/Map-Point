@@ -1,6 +1,6 @@
 # Map Point
 
-![Version](https://img.shields.io/badge/version-v0.7-E2B44D?style=flat-square)
+![Version](https://img.shields.io/badge/version-v0.8-E2B44D?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-34C77B?style=flat-square)
 ![Input](https://img.shields.io/badge/input-Controller%20%26%20Touch-5C8CE6?style=flat-square)
 ![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Jetpack%20Compose-7F52FF?style=flat-square)
@@ -9,15 +9,20 @@
 
 ---
 
-## Curated Games (`v0.7`)
+## Curated Games (`v0.8` — 10 Titles)
 
-| Game | Interactive Region | Data Source |
+| Game | Interactive Region | Reference |
 | :--- | :--- | :--- |
 | **Grand Theft Auto VI** | State of Leonida & Vice City | [MapGenie](https://mapgenie.io/grand-theft-auto-6/maps/leonida) |
 | **Borderlands 3** | Pandora, Promethea, Athenas, Eden-6 & Nekrotafeyo | [MapGenie](https://mapgenie.io/borderlands-3/maps/pandora) |
 | **Sunset Overdrive** | Sunset City | [MapGenie](https://mapgenie.io/sunset-overdrive/maps/sunset-city) |
 | **Minecraft Dungeons II** | The Overworld & Realms | [MapGenie](https://mapgenie.io/minecraft-dungeons-ii/maps/world) |
 | **Mortal Shell II** | Fallgrim & Sanctums | [MapGenie](https://mapgenie.io/mortal-shell-ii/maps/fallgrim) |
+| **Skull and Bones** | Indian Ocean & Sainte-Anne | [MapGenie](https://mapgenie.io/skull-and-bones/maps/indian-ocean) |
+| **Gotham Knights** | Gotham City | [MapGenie](https://mapgenie.io/gotham-knights/maps/gotham-city) |
+| **Dying Light** | Harran (Slums & Old Town) | [MapGenie](https://mapgenie.io/dying-light/maps/slums) |
+| **Dying Light 2 Stay Human** | Villedor | [MapGenie](https://mapgenie.io/dying-light-2/maps/villedor) |
+| **Sons of the Forest** | The Island (Caves & Bunkers) | [MapGenie](https://mapgenie.io/sons-of-the-forest/maps/world) |
 
 ---
 
