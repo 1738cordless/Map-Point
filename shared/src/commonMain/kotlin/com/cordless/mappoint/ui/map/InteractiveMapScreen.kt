@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -1030,26 +1032,35 @@ fun InteractiveMapScreen(
                 if (game.id == "gta-6" && onOpenCheats != null) {
                     Surface(
                         onClick = onOpenCheats,
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF261826),
-                        border = BorderStroke(1.dp, Color(0x66F3B7C8))
+                        shape = RoundedCornerShape(9.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.horizontalGradient(listOf(Color(0xFFFF5CA8), Color(0xFF38BDF8)))
+                        )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFF3D1638), Color(0xFF23193B), Color(0xFF132C42))
+                                    )
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SportsEsports,
-                                contentDescription = "Cheats",
-                                tint = Color(0xFFF3B7C8),
-                                modifier = Modifier.size(15.dp)
+                            Image(
+                                painter = rememberAppPainter("logo_gta6_vi"),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(14.dp)
                             )
                             Text(
                                 text = "Cheats",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF3B7C8)
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFFD6EC)
                             )
                         }
                     }
@@ -1587,20 +1598,21 @@ fun InteractiveMapScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxHeight(),
-                verticalAlignment = Alignment.Top
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .widthIn(max = 428.dp)
-                        .fillMaxWidth(0.88f),
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                    shadowElevation = 22.dp
+            BoxWithConstraints(modifier = Modifier.fillMaxHeight()) {
+                val drawerWidth = (maxWidth * 0.86f).coerceAtMost(420.dp)
+                Row(
+                    modifier = Modifier.fillMaxHeight(),
+                    verticalAlignment = Alignment.Top
                 ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(drawerWidth),
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        shadowElevation = 22.dp
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1925,17 +1937,19 @@ fun InteractiveMapScreen(
                     }
                 }
 
-                // Authentic MapGenie floating '<' collapse tab on the right edge of the sidebar!
+                // Authentic MapGenie floating '<' collapse tab welded flush to the straight right edge below the 24dp corner!
                 Surface(
                     onClick = { showLeftFilters = false },
-                    modifier = Modifier.padding(top = 18.dp),
+                    modifier = Modifier
+                        .padding(top = 34.dp)
+                        .offset(x = (-1).dp),
                     shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp),
-                    color = if (isPlumTheme) Color(0xF08B5585) else MapPointColors.SurfaceDark.copy(alpha = 0.96f),
+                    color = if (isPlumTheme) Color(0xF58B5585) else MapPointColors.SurfaceDark.copy(alpha = 0.96f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                     shadowElevation = 10.dp
                 ) {
                     Box(
-                        modifier = Modifier.size(width = 24.dp, height = 42.dp),
+                        modifier = Modifier.size(width = 24.dp, height = 44.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1945,6 +1959,7 @@ fun InteractiveMapScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
                 }
             }
         }
