@@ -1,8 +1,4 @@
 package com.cordless.mappoint.ui.map
-
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -84,15 +80,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import com.cordless.mappoint.platform.desktopMouseWheelZoom
+import com.cordless.mappoint.platform.rememberAppImageBitmap
+import com.cordless.mappoint.platform.rememberAppPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -175,36 +171,12 @@ fun InteractiveMapScreen(
     onClearFilters: () -> Unit,
     onControllerUsed: () -> Unit
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val tileCache = remember(context) { SlippyTileCache(context) }
+    val tileCache = remember { SlippyTileCache() }
 
-    // Async decode of genuine z=11 base map on Dispatchers.IO
-    val baseMapBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.mapPreviewRes) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val opts = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                BitmapFactory.decodeResource(context.resources, game.mapPreviewRes, opts)?.asImageBitmap()
-            }.getOrNull()
-        }
-    }
-
-    // Async decode of genuine MapGenie sprite atlas (e.g. atlas_gta6.png) on Dispatchers.IO
-    val atlasBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.atlasRes) {
-        val resId = game.atlasRes
-        value = if (resId == null) null else withContext(Dispatchers.IO) {
-            runCatching {
-                val opts = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
-            }.getOrNull()
-        }
-    }
+    val baseMapBitmap = rememberAppImageBitmap(game.mapPreviewRes)
+    val atlasBitmap = game.atlasRes?.let { rememberAppImageBitmap(it) }
 
     val allResolvedPins = remember(game.id) {
         val catMap = game.categories.associateBy { it.label.lowercase() }
@@ -451,7 +423,7 @@ fun InteractiveMapScreen(
                         panOffset = curPan
 
                         // Throttled snap detection (never triggers 60Hz recomposition while panning!)
-                        val nowMs = SystemClock.uptimeMillis()
+                        val nowMs = System.nanoTime() / 1_000_000L
                         if (nowMs - lastSnapCheckMs > 120L) {
                             lastSnapCheckMs = nowMs
                             val nextSnap = findNearestPin(
@@ -611,6 +583,24 @@ fun InteractiveMapScreen(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .desktopMouseWheelZoom { zoomFactor, pointerPos ->
+                    val vw = viewportSize.width.toFloat()
+                    val vh = viewportSize.height.toFloat()
+                    if (vw > 0f && vh > 0f) {
+                        val nextZoom = (zoom * zoomFactor).coerceIn(1.0f, 12.0f)
+                        val ratio = nextZoom / zoom
+                        val cx = vw / 2f
+                        val cy = vh / 2f
+                        val dx = pointerPos.x - cx
+                        val dy = pointerPos.y - cy
+                        val shiftedPan = Offset(
+                            x = dx - (dx - panOffset.x) * ratio,
+                            y = dy - (dy - panOffset.y) * ratio
+                        )
+                        zoom = nextZoom
+                        panOffset = clampPan(shiftedPan, nextZoom, vw, vh, latestBmp)
+                    }
+                }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
                         val vw = size.width.toFloat()
@@ -861,7 +851,7 @@ fun InteractiveMapScreen(
                 }
 
                 Image(
-                    painter = painterResource(id = game.logoRes),
+                    painter = rememberAppPainter(game.logoRes),
                     contentDescription = game.title,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -1139,7 +1129,7 @@ fun InteractiveMapScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Image(
-                                    painter = painterResource(id = game.logoRes),
+                                    painter = rememberAppPainter(game.logoRes),
                                     contentDescription = game.title,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier

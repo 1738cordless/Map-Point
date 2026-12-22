@@ -1,6 +1,5 @@
 package com.cordless.mappoint.ui.controller
 
-import android.view.InputDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,20 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cordless.mappoint.ui.theme.MapPointColors
-
-object GamepadDetector {
-    fun hasConnectedGamepad(): Boolean {
-        val deviceIds = InputDevice.getDeviceIds()
-        for (id in deviceIds) {
-            val device = InputDevice.getDevice(id) ?: continue
-            val sources = device.sources
-            val isGamepad = (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-            val isJoystick = (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-            if (isGamepad || isJoystick) return true
-        }
-        return false
-    }
-}
 
 @Composable
 fun ControllerHintPill(

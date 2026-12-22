@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 
 private val Context.mapPointDataStore: DataStore<Preferences> by preferencesDataStore(name = "map_point_prefs")
 
-class MapPreferencesRepository(private val context: Context) {
+class MapPreferencesRepository(private val context: Context) : PreferencesStore {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -27,15 +27,15 @@ class MapPreferencesRepository(private val context: Context) {
 
     private fun filterKey(gameId: String) = stringPreferencesKey("filter_state_$gameId")
 
-    val favoriteGameIds: Flow<Set<String>> = context.mapPointDataStore.data.map { prefs ->
+    override val favoriteGameIds: Flow<Set<String>> = context.mapPointDataStore.data.map { prefs ->
         prefs[favoritesKey] ?: emptySet()
     }
 
-    val lastOpenedGameId: Flow<String?> = context.mapPointDataStore.data.map { prefs ->
+    override val lastOpenedGameId: Flow<String?> = context.mapPointDataStore.data.map { prefs ->
         prefs[lastGameKey]
     }
 
-    fun observeFilterState(gameId: String): Flow<SavedGameFilterState> =
+    override fun observeFilterState(gameId: String): Flow<SavedGameFilterState> =
         context.mapPointDataStore.data.map { prefs ->
             val raw = prefs[filterKey(gameId)]
             if (raw.isNullOrBlank()) {
@@ -46,7 +46,7 @@ class MapPreferencesRepository(private val context: Context) {
             }
         }
 
-    fun observeAllFilterStates(gameIds: List<String>): Flow<Map<String, SavedGameFilterState>> =
+    override fun observeAllFilterStates(gameIds: List<String>): Flow<Map<String, SavedGameFilterState>> =
         context.mapPointDataStore.data.map { prefs ->
             gameIds.associateWith { id ->
                 val raw = prefs[filterKey(id)]
@@ -59,13 +59,13 @@ class MapPreferencesRepository(private val context: Context) {
             }
         }
 
-    suspend fun saveFilterState(state: SavedGameFilterState) {
+    override suspend fun saveFilterState(state: SavedGameFilterState) {
         context.mapPointDataStore.edit { prefs ->
             prefs[filterKey(state.gameId)] = json.encodeToString(state)
         }
     }
 
-    suspend fun updateFilterState(
+    override suspend fun updateFilterState(
         gameId: String,
         transform: (SavedGameFilterState) -> SavedGameFilterState
     ) {
@@ -78,13 +78,13 @@ class MapPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun clearFilters(gameId: String) {
+    override suspend fun clearFilters(gameId: String) {
         updateFilterState(gameId) { current ->
             current.showAll()
         }
     }
 
-    suspend fun recordGameOpened(gameId: String) {
+    override suspend fun recordGameOpened(gameId: String) {
         context.mapPointDataStore.edit { prefs ->
             prefs[lastGameKey] = gameId
             val current = prefs[filterKey(gameId)]?.let {
@@ -96,7 +96,7 @@ class MapPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun toggleFavorite(gameId: String) {
+    override suspend fun toggleFavorite(gameId: String) {
         context.mapPointDataStore.edit { prefs ->
             val current = prefs[favoritesKey] ?: emptySet()
             prefs[favoritesKey] = if (gameId in current) current - gameId else current + gameId

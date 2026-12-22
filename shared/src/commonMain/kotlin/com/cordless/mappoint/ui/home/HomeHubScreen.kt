@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -76,8 +77,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
+import com.cordless.mappoint.platform.rememberAppPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,8 +106,16 @@ fun HomeHubScreen(
     onOpenUpdater: () -> Unit,
     onControllerUsed: () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val gridColumns = if (configuration.screenWidthDp >= 600) 2 else 1
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MapPointColors.Obsidian)
+    ) {
+    val gridColumns = when {
+        maxWidth >= 980.dp -> 3
+        maxWidth >= 600.dp -> 2
+        else -> 1
+    }
 
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -212,9 +220,7 @@ fun HomeHubScreen(
         updateState is UpdateUiState.ReadyToInstall
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MapPointColors.Obsidian)
+        modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
@@ -466,6 +472,7 @@ fun HomeHubScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -499,7 +506,7 @@ private fun SpotlightHeroBanner(
             val savedSummary = if (target.id == game.id) filterState?.summaryLabel() else null
             Box(modifier = Modifier.fillMaxSize()) {
                 Image(
-                    painter = painterResource(id = target.keyArtRes),
+                    painter = rememberAppPainter(target.keyArtRes),
                     contentDescription = target.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -604,7 +611,7 @@ private fun SpotlightHeroBanner(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = target.logoRes),
+                        painter = rememberAppPainter(target.logoRes),
                         contentDescription = "${target.title} logo",
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
@@ -698,7 +705,7 @@ private fun GameAtlasCard(
             .clickable(onClick = onClick)
     ) {
         Image(
-            painter = painterResource(id = game.keyArtRes),
+            painter = rememberAppPainter(game.keyArtRes),
             contentDescription = game.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -806,7 +813,7 @@ private fun GameAtlasCard(
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Image(
-                painter = painterResource(id = game.logoRes),
+                painter = rememberAppPainter(game.logoRes),
                 contentDescription = "${game.title} logo",
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.CenterStart,

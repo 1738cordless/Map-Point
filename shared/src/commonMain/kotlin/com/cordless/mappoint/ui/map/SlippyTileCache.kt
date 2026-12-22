@@ -1,11 +1,8 @@
 package com.cordless.mappoint.ui.map
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import com.cordless.mappoint.platform.decodeImageBitmap
+import com.cordless.mappoint.platform.defaultTileCacheDir
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,25 +14,25 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * High-performance asynchronous slippy-tile streamer & 2-tier (RAM LRU + Disk) cache
- * for genuine MapGenie XYZ map tiles (`/{z}/{row_y}/{col_x}.jpg`).
- *
- * Verified MapGenie coordinate layout:
- * - At z = 11, the core full-map grid is 4x4 tiles: rows 1018..1021, cols 1018..1021.
- * - At any zoom z >= 11, scale = 2^(z - 11), total grid = (4 * scale) x (4 * scale),
- *   row = 1018 * scale + localRow, col = 1018 * scale + localCol.
+ * Cross-platform (Android + Windows Desktop) asynchronous slippy-tile streamer & 2-tier
+ * (RAM LRU + Disk) cache for genuine MapGenie XYZ map tiles (`/{z}/{row_y}/{col_x}.jpg`).
  */
-class SlippyTileCache(context: Context) {
-
-    private val diskDir = File(context.cacheDir, "map_tiles_v1").apply { mkdirs() }
-
+class SlippyTileCache(
+    private val diskDir: File = defaultTileCacheDir()
+) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
-    // In-memory LRU holding up to 160 decoded 256x256 RGB_565 tiles (~20 MB RAM max)
-    private val memoryCache = object : LruCache<String, ImageBitmap>(160) {}
+    // Thread-safe access-ordered LRU holding up to 180 decoded tiles in RAM
+    private val memoryLock = Any()
+    private val memoryCache = object : LinkedHashMap<String, ImageBitmap>(200, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
+            return size > 180
+        }
+    }
+
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
     private val missing = Collections.synchronizedSet(HashSet<String>())
     private val versionCounter = AtomicInteger(0)
@@ -50,7 +47,9 @@ class SlippyTileCache(context: Context) {
         onTileReady: (Int) -> Unit
     ): ImageBitmap? {
         val key = "${cacheNamespace}_${z}_${row}_${col}"
-        memoryCache.get(key)?.let { return it }
+        synchronized(memoryLock) {
+            memoryCache[key]?.let { return it }
+        }
         if (key in missing || !inFlight.add(key)) return null
 
         scope.launch(Dispatchers.IO) {
@@ -64,7 +63,7 @@ class SlippyTileCache(context: Context) {
                     val url = "$baseUrl/$z/$row/$col.jpg"
                     val req = Request.Builder()
                         .url(url)
-                        .header("User-Agent", "MapPoint-Android/1.1")
+                        .header("User-Agent", "MapPoint/1.2")
                         .build()
                     client.newCall(req).execute().use { resp ->
                         if (resp.isSuccessful) {
@@ -79,12 +78,11 @@ class SlippyTileCache(context: Context) {
                 }
 
                 if (bytes != null) {
-                    val opts = BitmapFactory.Options().apply {
-                        inPreferredConfig = Bitmap.Config.RGB_565
-                    }
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, opts)?.asImageBitmap()
+                    val bmp = decodeImageBitmap(bytes!!)
                     if (bmp != null) {
-                        memoryCache.put(key, bmp)
+                        synchronized(memoryLock) {
+                            memoryCache[key] = bmp
+                        }
                         onTileReady(versionCounter.incrementAndGet())
                     }
                 }

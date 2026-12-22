@@ -21,4 +21,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MapPoint"
+include(":shared")
 include(":app")
+include(":desktop")

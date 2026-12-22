@@ -1,8 +1,6 @@
 package com.cordless.mappoint.data.model
 
-import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
-import com.cordless.mappoint.R
 import kotlinx.serialization.Serializable
 
 data class MapSubRegion(
@@ -42,10 +40,10 @@ data class GameMapEntry(
     val maxTileZoom: Int = 14,
     /** Optional MapGenie Pull-Out Sidebar theme color (e.g. GTA VI Vice plum) */
     val sidebarTint: Color? = null,
-    @DrawableRes val keyArtRes: Int,
-    @DrawableRes val logoRes: Int,
-    @DrawableRes val mapPreviewRes: Int,
-    @DrawableRes val atlasRes: Int? = null,
+    val keyArtRes: String,
+    val logoRes: String,
+    val mapPreviewRes: String,
+    val atlasRes: String? = null,
     val subRegions: List<MapSubRegion> = emptyList(),
     val categories: List<MapCategoryPreset>
 )
@@ -198,10 +196,10 @@ object CuratedGameCatalog {
             nightTileBaseUrl = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/night-v3",
             maxTileZoom = 16,
             sidebarTint = Color(0xFF6B3E64),
-            keyArtRes = R.drawable.art_gta6,
-            logoRes = R.drawable.logo_gta6,
-            mapPreviewRes = R.drawable.map_preview_gta6,
-            atlasRes = R.drawable.atlas_gta6,
+            keyArtRes = "art_gta6",
+            logoRes = "logo_gta6",
+            mapPreviewRes = "map_preview_gta6",
+            atlasRes = "atlas_gta6",
             categories = listOf(
                 // Locations -> Points of Interest (exact atlas_gta6.png 96x96 grid coordinates!)
                 MapCategoryPreset("atm", "ATM", "Points of Interest", "Locations", "atm", Color(0xFFF1F5F9), listOf("atm"), spriteCol = 7, spriteRow = 0),
@@ -264,9 +262,9 @@ object CuratedGameCatalog {
             mapGenieSlug = "borderlands-3",
             accentColor = Color(0xFFF5C42F),
             mapBorderColor = Color(0xFFC89167),
-            keyArtRes = R.drawable.art_borderlands_3,
-            logoRes = R.drawable.logo_borderlands_3,
-            mapPreviewRes = R.drawable.map_preview_borderlands_3,
+            keyArtRes = "art_borderlands_3",
+            logoRes = "logo_borderlands_3",
+            mapPreviewRes = "map_preview_borderlands_3",
             subRegions = listOf(
                 MapSubRegion("Pandora", "https://mapgenie.io/borderlands-3/maps/pandora"),
                 MapSubRegion("Promethea", "https://mapgenie.io/borderlands-3/maps/promethea"),
@@ -301,9 +299,9 @@ object CuratedGameCatalog {
             mapBorderColor = Color(0xFF523053),
             tileBaseUrl = "https://tiles.mapgenie.io/games/sunset-overdrive/sunset-city/v1",
             maxTileZoom = 14,
-            keyArtRes = R.drawable.art_sunset_overdrive,
-            logoRes = R.drawable.logo_sunset_overdrive,
-            mapPreviewRes = R.drawable.map_preview_sunset_overdrive,
+            keyArtRes = "art_sunset_overdrive",
+            logoRes = "logo_sunset_overdrive",
+            mapPreviewRes = "map_preview_sunset_overdrive",
             categories = listOf(
                 MapCategoryPreset("toilet-paper", "Toilet Paper", "Collectibles", "Collections", "collectible", Color(0xFFF8FAFC), listOf("toilet paper")),
                 MapCategoryPreset("shoes", "Shoes", "Collectibles", "Collections", "collectible", Color(0xFF38BDF8), listOf("shoe")),
@@ -328,9 +326,9 @@ object CuratedGameCatalog {
             mapBorderColor = Color(0xFF010F29),
             tileBaseUrl = "https://tiles.mapgenie.io/games/minecraft-dungeons-ii/world/main-v4",
             maxTileZoom = 14,
-            keyArtRes = R.drawable.art_minecraft_dungeons_2,
-            logoRes = R.drawable.logo_minecraft_dungeons_2,
-            mapPreviewRes = R.drawable.map_preview_minecraft_dungeons_2,
+            keyArtRes = "art_minecraft_dungeons_2",
+            logoRes = "logo_minecraft_dungeons_2",
+            mapPreviewRes = "map_preview_minecraft_dungeons_2",
             categories = listOf(
                 MapCategoryPreset("chests", "Chests & Loot", "Loot & Gear", "Locations", "chest", Color(0xFFF2C14E), listOf("chest")),
                 MapCategoryPreset("runes", "Runes & Artifacts", "Loot & Gear", "Collections", "shrine", Color(0xFFA855F7), listOf("rune")),
@@ -354,9 +352,9 @@ object CuratedGameCatalog {
             mapBorderColor = Color(0xFF201F1B),
             tileBaseUrl = "https://tiles.mapgenie.io/games/mortal-shell-ii/fallgrim/default-v1",
             maxTileZoom = 14,
-            keyArtRes = R.drawable.art_mortal_shell_2,
-            logoRes = R.drawable.logo_mortal_shell_2,
-            mapPreviewRes = R.drawable.map_preview_mortal_shell_2,
+            keyArtRes = "art_mortal_shell_2",
+            logoRes = "logo_mortal_shell_2",
+            mapPreviewRes = "map_preview_mortal_shell_2",
             categories = listOf(
                 MapCategoryPreset("shells", "Shells", "Builds & Gear", "Collections", "npc", Color(0xFFE2E8F0), listOf("shell")),
                 MapCategoryPreset("weapons", "Weapons & Upgrades", "Builds & Gear", "Collections", "gun", Color(0xFFF59E0B), listOf("weapon")),
@@ -378,9 +376,9 @@ object CuratedGameCatalog {
             mapGenieSlug = "skull-and-bones",
             accentColor = Color(0xFFE5A93C),
             mapBorderColor = Color(0xFF88796A),
-            keyArtRes = R.drawable.art_skull_and_bones,
-            logoRes = R.drawable.logo_skull_and_bones,
-            mapPreviewRes = R.drawable.map_preview_skull_and_bones,
+            keyArtRes = "art_skull_and_bones",
+            logoRes = "logo_skull_and_bones",
+            mapPreviewRes = "map_preview_skull_and_bones",
             categories = listOf(
                 MapCategoryPreset("sb-dens", "Pirate Dens & Outposts", "Locations", "Locations", "safehouse", Color(0xFF4ADE80), listOf("den")),
                 MapCategoryPreset("sb-forts", "Forts & Settlements", "Locations", "Locations", "landmark", Color(0xFFF87171), listOf("fort")),
@@ -401,9 +399,9 @@ object CuratedGameCatalog {
             mapGenieSlug = "gotham-knights",
             accentColor = Color(0xFF60A5FA),
             mapBorderColor = Color(0xFF101D24),
-            keyArtRes = R.drawable.art_gotham_knights,
-            logoRes = R.drawable.logo_gotham_knights,
-            mapPreviewRes = R.drawable.map_preview_gotham_knights,
+            keyArtRes = "art_gotham_knights",
+            logoRes = "logo_gotham_knights",
+            mapPreviewRes = "map_preview_gotham_knights",
             categories = listOf(
                 MapCategoryPreset("gk-batarangs", "Batarangs", "Collectibles", "Collections", "collectible", Color(0xFFFACC15), listOf("batarang")),
                 MapCategoryPreset("gk-landmarks", "Landmarks", "Collectibles", "Collections", "landmark", Color(0xFF60A5FA), listOf("landmark")),
@@ -424,9 +422,9 @@ object CuratedGameCatalog {
             mapGenieSlug = "dying-light",
             accentColor = Color(0xFFF59E0B),
             mapBorderColor = Color(0xFF6D6957),
-            keyArtRes = R.drawable.art_dying_light,
-            logoRes = R.drawable.logo_dying_light,
-            mapPreviewRes = R.drawable.map_preview_dying_light,
+            keyArtRes = "art_dying_light",
+            logoRes = "logo_dying_light",
+            mapPreviewRes = "map_preview_dying_light",
             categories = listOf(
                 MapCategoryPreset("dl1-safezones", "Safe Zones", "Locations", "Locations", "safehouse", Color(0xFF4ADE80), listOf("safe zone")),
                 MapCategoryPreset("dl1-quarantine", "Quarantine Zones", "Locations", "Locations", "dungeon", Color(0xFFEF4444), listOf("quarantine")),
@@ -447,9 +445,9 @@ object CuratedGameCatalog {
             mapGenieSlug = "dying-light-2",
             accentColor = Color(0xFFEF4444),
             mapBorderColor = Color(0xFF3F4133),
-            keyArtRes = R.drawable.art_dying_light_2,
-            logoRes = R.drawable.logo_dying_light_2,
-            mapPreviewRes = R.drawable.map_preview_dying_light_2,
+            keyArtRes = "art_dying_light_2",
+            logoRes = "logo_dying_light_2",
+            mapPreviewRes = "map_preview_dying_light_2",
             categories = listOf(
                 MapCategoryPreset("dl2-inhibitors", "Inhibitors", "Upgrades", "Collections", "shrine", Color(0xFF38BDF8), listOf("inhibitor")),
                 MapCategoryPreset("dl2-windmills", "Windmills & Safe Zones", "Locations", "Locations", "safehouse", Color(0xFF4ADE80), listOf("windmill")),
@@ -470,9 +468,9 @@ object CuratedGameCatalog {
             mapGenieSlug = "sons-of-the-forest",
             accentColor = Color(0xFF34D399),
             mapBorderColor = Color(0xFF1B384A),
-            keyArtRes = R.drawable.art_sons_of_the_forest,
-            logoRes = R.drawable.logo_sons_of_the_forest,
-            mapPreviewRes = R.drawable.map_preview_sons_of_the_forest,
+            keyArtRes = "art_sons_of_the_forest",
+            logoRes = "logo_sons_of_the_forest",
+            mapPreviewRes = "map_preview_sons_of_the_forest",
             categories = listOf(
                 MapCategoryPreset("sotf-caves", "Caves", "Locations", "Locations", "dungeon", Color(0xFFFB923C), listOf("cave")),
                 MapCategoryPreset("sotf-bunkers", "Bunkers & Hatches", "Locations", "Locations", "safehouse", Color(0xFF60A5FA), listOf("bunker")),

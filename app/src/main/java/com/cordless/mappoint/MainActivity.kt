@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.cordless.mappoint.ui.controller.AndroidGamepadBridge
 import com.cordless.mappoint.ui.controller.GamepadInputBus
 import com.cordless.mappoint.ui.theme.MapPointTheme
 
@@ -22,7 +23,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
-        GamepadInputBus.syncInitialConnection()
+        AndroidGamepadBridge.syncInitialConnection()
         val app = application as MapPointApplication
 
         setContent {
@@ -39,14 +40,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (GamepadInputBus.handleKeyEvent(event)) {
+        if (AndroidGamepadBridge.handleKeyEvent(event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (GamepadInputBus.handleMotionEvent(ev)) {
+        if (AndroidGamepadBridge.handleMotionEvent(ev)) {
             return true
         }
         return super.dispatchGenericMotionEvent(ev)

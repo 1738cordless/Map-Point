@@ -1,15 +1,15 @@
 # Map Point
 
-![Version](https://img.shields.io/badge/version-v1.1.0-E2B44D?style=flat-square)
-![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-34C77B?style=flat-square)
-![Input](https://img.shields.io/badge/input-Controller%20%26%20Touch-5C8CE6?style=flat-square)
-![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Jetpack%20Compose-7F52FF?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.2.0-E2B44D?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20%7C%20Windows%2010%2F11-34C77B?style=flat-square)
+![Input](https://img.shields.io/badge/input-Controller%20%7C%20Touch%20%7C%20Mouse%20%26%20KB-5C8CE6?style=flat-square)
+![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Compose%20Multiplatform-7F52FF?style=flat-square)
 
-**Map Point** is a curated, native Android hub for interactive game maps — engineered to feel like a console atlas rather than a browser wrapper. It pairs full-bleed official game artwork and logos with a MapGenie-inspired filter sidebar, persistent Found marker tracking, full gamepad + touch controls, and a built-in GitHub Releases updater.
+**Map Point** is a curated, native **Android & Windows** hub for interactive game maps — engineered from a single shared Kotlin + Compose Multiplatform codebase (`:shared`, `:app`, `:desktop`) so every map, icon, filter, and UI change applies 1:1 across both platforms. It pairs genuine MapGenie slippy tiles and pixel-for-pixel sprite atlases with silky 60/120fps panning, persistent Found marker tracking, native gamepad support (Android handhelds + Windows XInput), and a built-in GitHub Releases updater.
 
 ---
 
-## Curated Games (`v1.1.0` — 10 Titles)
+## Curated Games (`v1.2.0` — 10 Titles)
 
 | Game | Interactive Region | Reference |
 | :--- | :--- | :--- |

@@ -1,4 +1,4 @@
-name: Build & Publish Android Release
+name: Build & Publish Android + Windows Release
 
 on:
   push:
@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'app/**'
+      - 'shared/**'
+      - 'desktop/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - '.github/workflows/release.yml'
@@ -15,8 +17,10 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  release-android:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,16 +41,16 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Detected version: $VERSION"
 
-      - name: Build APK
+      - name: Build Android APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew :app:assembleDebug --no-daemon
 
       - name: Verify APK exists
         run: |
           ls -lh "app/build/outputs/apk/debug/Map-Point.${{ steps.version.outputs.version }}.apk"
 
-      - name: Publish GitHub Release with APK
+      - name: Publish GitHub Release with Android APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -61,10 +65,51 @@ jobs:
               --notes "## Map Point ${VERSION}
 
           ### Highlights
-          - Smooth console-grade UI animations: hero artwork crossfade with gentle Ken Burns motion, ambient game-accent glow, spring card focus physics, animated Hub-to-Map transitions, and animated filter drawer with dimmed backdrop.
-          - Persistent per-game filters with **Show All / Hide All**, clickable **Category Titles** to toggle whole groups, and individual item highlighting.
-          - Full controller + touch support and built-in GitHub Releases app updater.
+          - **Shared Android + Windows Native App**: Single Kotlin + Compose Multiplatform codebase so every map, filter, icon, and UI update stays 1:1 across Android and Windows.
+          - **Genuine MapGenie Maps & Icons**: Native GPU Canvas with live street-level MapGenie slippy tiles, genuine pixel-for-pixel sprite atlases, seamless ocean/edge borders, and silky 60/120fps panning.
+          - **First-Class Controller Support**: Full handheld gamepad support on Android plus native Windows XInput (Xbox / ROG Ally / Legion Go / 8BitDo) + mouse wheel zoom & keyboard shortcuts.
 
-          ### Install
-          Download \`Map-Point.${VERSION}.apk\` below and install on Android 8.0+."
+          ### Downloads
+          - **Android (8.0+)**: \`Map-Point.${VERSION}.apk\`
+          - **Windows (10/11 x64)**: \`Map-Point.${VERSION}-windows.zip\` (extract and run \`Map Point.exe\`)"
           fi
+
+  release-windows:
+    needs: release-android
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Windows Standalone .exe
+        shell: pwsh
+        run: |
+          .\gradlew.bat :desktop:createDistributable --no-daemon
+
+      - name: Package Windows Portable Zip
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.release-android.outputs.version }}
+        run: |
+          $distDir = "desktop\build\compose\binaries\main\app\Map Point"
+          if (-not (Test-Path "$distDir\Map Point.exe")) { throw "Map Point.exe was not generated!" }
+          $zipName = "Map-Point.$env:VERSION-windows.zip"
+          Compress-Archive -Path $distDir -DestinationPath $zipName -Force
+          Get-Item $zipName | Select-Object Name, Length
+
+      - name: Upload Windows Release Bundle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.release-android.outputs.version }}
+        run: |
+          gh release upload "$env:VERSION" "Map-Point.$env:VERSION-windows.zip" --clobber

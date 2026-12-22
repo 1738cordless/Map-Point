@@ -4,8 +4,11 @@ local.properties
 
 # Gradle & Build outputs
 .gradle/
+.kotlin/
 build/
 app/build/
+shared/build/
+desktop/build/
 captures/
 .cxx/
 
