@@ -199,6 +199,7 @@ for (const m of MAPS) {
   }
 
   // Project every real location into normalized (0..1, 0..1) on the baseZ tile grid
+  const MEDIA_PREFIX = 'https://media.mapgenie.io/storage/media/';
   const rawLocs = locData.locations || mapData.locations || [];
   const locationsOut = [];
   let inBounds = 0;
@@ -211,7 +212,10 @@ for (const m of MAPS) {
     const nx = (tx - originX) / gridCols;
     const ny = (ty - originY) / gridRows;
     if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) inBounds++;
-    locationsOut.push({
+    const media = (l.media || [])
+      .filter(med => med && med.url && (!med.type || med.type === 'image'))
+      .map(med => med.url.startsWith(MEDIA_PREFIX) ? med.url.slice(MEDIA_PREFIX.length) : med.url);
+    const entry = {
       i: `mg-${l.id}`,
       c: catLabel,
       t: (l.title || catLabel).trim(),
@@ -219,7 +223,9 @@ for (const m of MAPS) {
       d: cleanDesc(l.description),
       x: Number(nx.toFixed(5)),
       y: Number(ny.toFixed(5))
-    });
+    };
+    if (media.length > 0) entry.m = media;
+    locationsOut.push(entry);
   }
 
   const outJson = {

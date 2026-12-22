@@ -31,7 +31,8 @@ private data class MgRawLocation(
     val r: String = "",
     val d: String = "",
     val x: Float,
-    val y: Float
+    val y: Float,
+    val m: List<String> = emptyList()
 )
 
 @Serializable
@@ -104,6 +105,7 @@ object MapGenieDatasetLoader {
             )
         }
 
+        val mediaPrefix = "https://media.mapgenie.io/storage/media/"
         val pins = parsed.locations.map { l ->
             NativeMapPin(
                 id = l.i,
@@ -112,7 +114,11 @@ object MapGenieDatasetLoader {
                 region = l.r,
                 description = l.d,
                 x = l.x,
-                y = l.y
+                y = l.y,
+                mediaUrls = l.m.map { rawUrl ->
+                    if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl
+                    else mediaPrefix + rawUrl
+                }
             )
         }
 

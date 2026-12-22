@@ -8,7 +8,9 @@ data class NativeMapPin(
     val description: String,
     /** Normalized map coordinates (0f..1f) */
     val x: Float,
-    val y: Float
+    val y: Float,
+    /** Reference photo URLs (weapons, standout vehicles, collectibles, locations) */
+    val mediaUrls: List<String> = emptyList()
 )
 
 object NativeMapMarkers {

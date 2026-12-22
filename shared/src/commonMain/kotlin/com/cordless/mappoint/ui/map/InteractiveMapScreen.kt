@@ -50,8 +50,10 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -295,6 +298,8 @@ fun InteractiveMapScreen(
     var showMapSwitcher by remember { mutableStateOf(false) }
     var inspectedPin by remember { mutableStateOf<ResolvedPin?>(null) }
     var snappedPin by remember { mutableStateOf<ResolvedPin?>(null) }
+    var lightboxUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    var lightboxIndex by remember { mutableIntStateOf(0) }
 
     // Bumped ONLY when a new async tile finishes decoding on IO thread
     var tileRedrawVersion by remember { mutableIntStateOf(0) }
@@ -1246,7 +1251,7 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Marker Inspector Card (Bottom-Left)
+        // Marker Inspector Card (Bottom-Left) with Reference Photos!
         val displayPin = inspectedPin ?: (if (isControllerActive && !showLeftFilters && !showRightProgress) snappedPin else null)
         AnimatedVisibility(
             visible = displayPin != null && !showLeftFilters && !showRightProgress,
@@ -1259,11 +1264,19 @@ fun InteractiveMapScreen(
         ) {
             displayPin?.let { rp ->
                 val isFound = rp.pin.id.lowercase() in foundSet
+                val mediaUrls = rp.pin.mediaUrls
+                var photoIndex by remember(rp.pin.id) { mutableIntStateOf(0) }
+                val activePhotoUrl = mediaUrls.getOrNull(photoIndex.coerceIn(0, (mediaUrls.size - 1).coerceAtLeast(0)))
+                val photoBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = activePhotoUrl) {
+                    value = activePhotoUrl?.let { RemotePhotoCache.loadPhoto(it) }
+                }
+
                 Surface(
+                    modifier = Modifier.widthIn(max = 390.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = MapPointColors.SurfaceDark.copy(alpha = 0.96f),
                     border = BorderStroke(1.dp, MapPointColors.BorderStrong),
-                    shadowElevation = 12.dp
+                    shadowElevation = 14.dp
                 ) {
                     Column(
                         modifier = Modifier
@@ -1290,7 +1303,7 @@ fun InteractiveMapScreen(
                                     text = rp.pin.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MapPointColors.InkPrimary,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
@@ -1304,11 +1317,96 @@ fun InteractiveMapScreen(
                             }
                         }
 
-                        Text(
-                            text = rp.pin.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MapPointColors.InkSecondary
-                        )
+                        // Reference Photo Preview (click to open full-screen HD viewer!)
+                        if (mediaUrls.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(176.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MapPointColors.Obsidian)
+                                    .border(1.dp, MapPointColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        lightboxUrls = mediaUrls
+                                        lightboxIndex = photoIndex
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (photoBitmap != null) {
+                                    Image(
+                                        bitmap = photoBitmap!!,
+                                        contentDescription = rp.pin.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp,
+                                        color = game.accentColor
+                                    )
+                                }
+
+                                // Expand icon badge top-right
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(7.dp),
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.62f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Fullscreen,
+                                        contentDescription = "Expand photo",
+                                        tint = Color.White,
+                                        modifier = Modifier.padding(4.dp).size(15.dp)
+                                    )
+                                }
+
+                                // Multi-photo switcher (< 1/3 >) when a marker has multiple reference images
+                                if (mediaUrls.size > 1) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(7.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color.Black.copy(alpha = 0.72f)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { photoIndex = (photoIndex - 1 + mediaUrls.size) % mediaUrls.size },
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(16.dp))
+                                            }
+                                            Text(
+                                                text = "${photoIndex + 1}/${mediaUrls.size}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                            IconButton(
+                                                onClick = { photoIndex = (photoIndex + 1) % mediaUrls.size },
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (rp.pin.description.isNotBlank()) {
+                            Text(
+                                text = rp.pin.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MapPointColors.InkSecondary
+                            )
+                        }
 
                         Button(
                             onClick = { onUpdateFilter { it.setMarkerFound(rp.pin.id, !isFound) } },
@@ -1323,6 +1421,71 @@ fun InteractiveMapScreen(
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(7.dp))
                             Text(if (isFound) "Found (Saved)" else "Mark as Found", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Full-Screen HD Reference Photo Lightbox Overlay
+        AnimatedVisibility(
+            visible = lightboxUrls.isNotEmpty(),
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(120))
+        ) {
+            val activeUrl = lightboxUrls.getOrNull(lightboxIndex.coerceIn(0, (lightboxUrls.size - 1).coerceAtLeast(0)))
+            val fullBmp by produceState<ImageBitmap?>(initialValue = null, key1 = activeUrl) {
+                value = activeUrl?.let { RemotePhotoCache.loadPhoto(it) }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xE606070A))
+                    .clickable { lightboxUrls = emptyList() }
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (fullBmp != null) {
+                    Image(
+                        bitmap = fullBmp!!,
+                        contentDescription = "Reference photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                } else {
+                    CircularProgressIndicator(color = game.accentColor)
+                }
+
+                IconButton(
+                    onClick = { lightboxUrls = emptyList() },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                }
+
+                if (lightboxUrls.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        IconButton(onClick = { lightboxIndex = (lightboxIndex - 1 + lightboxUrls.size) % lightboxUrls.size }) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", tint = Color.White)
+                        }
+                        Text(
+                            text = "${lightboxIndex + 1} / ${lightboxUrls.size}",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(onClick = { lightboxIndex = (lightboxIndex + 1) % lightboxUrls.size }) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", tint = Color.White)
                         }
                     }
                 }
