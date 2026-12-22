@@ -5,7 +5,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -14,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +48,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -175,12 +181,19 @@ fun InteractiveMapScreen(
     val scope = rememberCoroutineScope()
     val tileCache = remember { SlippyTileCache() }
 
-    val baseMapBitmap = rememberAppImageBitmap(game.mapPreviewRes)
+    val activeSubRegion = remember(game.id, game.subRegions, filterState.activeSubRegionId) {
+        if (game.subRegions.isEmpty()) null
+        else game.subRegions.firstOrNull { it.id == filterState.activeSubRegionId } ?: game.subRegions.first()
+    }
+    val activeMapRes = activeSubRegion?.mapPreviewRes?.takeIf { it.isNotBlank() } ?: game.mapPreviewRes
+    val activeRegionDisplayName = activeSubRegion?.name ?: game.regionName
+
+    val baseMapBitmap = rememberAppImageBitmap(activeMapRes)
     val atlasBitmap = game.atlasRes?.let { rememberAppImageBitmap(it) }
 
-    val allResolvedPins = remember(game.id) {
+    val allResolvedPins = remember(game.id, activeSubRegion?.id) {
         val catMap = game.categories.associateBy { it.label.lowercase() }
-        NativeMapMarkers.markersFor(game.id).map { pin ->
+        NativeMapMarkers.markersFor(game.id, activeSubRegion?.id).map { pin ->
             val meta = catMap[pin.categoryLabel.lowercase()]
             ResolvedPin(
                 pin = pin,
@@ -248,6 +261,7 @@ fun InteractiveMapScreen(
 
     var showLeftFilters by remember { mutableStateOf(openFiltersInitially) }
     var showRightProgress by remember { mutableStateOf(false) }
+    var showMapSwitcher by remember { mutableStateOf(false) }
     var inspectedPin by remember { mutableStateOf<ResolvedPin?>(null) }
     var snappedPin by remember { mutableStateOf<ResolvedPin?>(null) }
 
@@ -566,9 +580,10 @@ fun InteractiveMapScreen(
 
     // Seamless infinite border/ocean color matching the map's actual edge!
     val isNight = filterState.nightMode && game.nightTileBaseUrl != null
-    val activeBorderColor = if (isNight) (game.nightBorderColor ?: game.mapBorderColor) else game.mapBorderColor
-    val activeTileUrl = if (isNight) game.nightTileBaseUrl else game.tileBaseUrl
-    val tileNamespace = "${game.id}_${if (isNight) "night" else "day"}"
+    val baseBorderColor = activeSubRegion?.mapBorderColor ?: game.mapBorderColor
+    val activeBorderColor = if (isNight) (game.nightBorderColor ?: baseBorderColor) else baseBorderColor
+    val activeTileUrl = if (isNight) game.nightTileBaseUrl else (activeSubRegion?.tileBaseUrl ?: game.tileBaseUrl)
+    val tileNamespace = "${game.id}_${activeSubRegion?.id ?: "main"}_${if (isNight) "night" else "day"}"
 
     val pinRadiusPx = with(density) { 14.dp.toPx() }
     val selectedPinRadiusPx = with(density) { 17.5.dp.toPx() }
@@ -861,7 +876,7 @@ fun InteractiveMapScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = game.regionName,
+                        text = activeRegionDisplayName,
                         style = MaterialTheme.typography.titleMedium,
                         color = MapPointColors.InkPrimary,
                         maxLines = 1,
@@ -877,9 +892,53 @@ fun InteractiveMapScreen(
                     )
                 }
 
+                // Multi-Map / Planet Switcher pill (e.g. Borderlands 3: Pandora, Promethea, Athenas, Eden-6, Nekrotafeyo)
+                if (game.subRegions.size > 1) {
+                    Surface(
+                        onClick = {
+                            showLeftFilters = false
+                            showRightProgress = false
+                            inspectedPin = null
+                            showMapSwitcher = !showMapSwitcher
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (showMapSwitcher) game.accentColor else MapPointColors.SurfaceElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (showMapSwitcher) game.accentColor else game.accentColor.copy(alpha = 0.55f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Map,
+                                contentDescription = "Switch Map",
+                                tint = if (showMapSwitcher) MapPointColors.Obsidian else game.accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = activeRegionDisplayName,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (showMapSwitcher) MapPointColors.Obsidian else MapPointColors.InkPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = if (showMapSwitcher) MapPointColors.Obsidian else MapPointColors.InkSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = {
                         showLeftFilters = false
+                        showMapSwitcher = false
                         inspectedPin = null
                         showRightProgress = !showRightProgress
                     },
@@ -890,6 +949,132 @@ fun InteractiveMapScreen(
                         contentDescription = "Progress & Features",
                         tint = if (showRightProgress) MapPointColors.AmberAccent else MapPointColors.InkPrimary
                     )
+                }
+            }
+        }
+
+        // Multi-Map / Planet Switcher Popover (Borderlands 3 & any multi-map game)
+        AnimatedVisibility(
+            visible = showMapSwitcher && game.subRegions.size > 1,
+            enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { -it / 6 }, animationSpec = tween(180)),
+            exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -it / 6 }, animationSpec = tween(140)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 74.dp, end = 12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.width(310.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MapPointColors.SurfaceDark.copy(alpha = 0.97f),
+                border = BorderStroke(1.dp, MapPointColors.BorderStrong),
+                shadowElevation = 18.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SWITCH MAP · ${game.subRegions.size} PLANETS",
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.2.sp,
+                            color = MapPointColors.InkMuted
+                        )
+                        IconButton(
+                            onClick = { showMapSwitcher = false },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = MapPointColors.InkSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    game.subRegions.forEach { region ->
+                        val isCurrent = region.id == activeSubRegion?.id
+                        val regionPins = remember(game.id, region.id) {
+                            NativeMapMarkers.markersFor(game.id, region.id)
+                        }
+                        val regionFound = remember(regionPins, foundSet) {
+                            regionPins.count { it.id.lowercase() in foundSet }
+                        }
+                        Surface(
+                            onClick = {
+                                showMapSwitcher = false
+                                inspectedPin = null
+                                panOffset = Offset.Zero
+                                zoom = 1.25f
+                                onUpdateFilter { it.copy(activeSubRegionId = region.id) }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isCurrent) game.accentColor.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isCurrent) game.accentColor else MapPointColors.BorderSubtle
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Image(
+                                    painter = rememberAppPainter(region.mapPreviewRes.ifBlank { game.mapPreviewRes }),
+                                    contentDescription = region.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(
+                                            1.dp,
+                                            if (isCurrent) game.accentColor else MapPointColors.BorderSubtle,
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = region.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCurrent) game.accentColor else MapPointColors.InkPrimary
+                                    )
+                                    if (region.subtitle.isNotBlank()) {
+                                        Text(
+                                            text = region.subtitle,
+                                            fontSize = 11.sp,
+                                            color = MapPointColors.InkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "$regionFound/${regionPins.size} found",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (regionFound > 0) MapPointColors.SuccessGreen else MapPointColors.InkMuted
+                                    )
+                                }
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Active",
+                                        tint = game.accentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1137,7 +1322,7 @@ fun InteractiveMapScreen(
                                         .width(96.dp)
                                 )
                                 Text(
-                                    text = game.regionName,
+                                    text = activeRegionDisplayName,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = Color.White,
                                     maxLines = 1,
@@ -1146,6 +1331,38 @@ fun InteractiveMapScreen(
                             }
                             IconButton(onClick = { showLeftFilters = false }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.85f))
+                            }
+                        }
+
+                        // Compact Planet / Map Switcher strip inside the sidebar too!
+                        if (game.subRegions.size > 1) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                game.subRegions.forEach { region ->
+                                    val isCurrent = region.id == activeSubRegion?.id
+                                    Surface(
+                                        onClick = {
+                                            inspectedPin = null
+                                            panOffset = Offset.Zero
+                                            zoom = 1.25f
+                                            onUpdateFilter { it.copy(activeSubRegionId = region.id) }
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isCurrent) game.accentColor else pillBg
+                                    ) {
+                                        Text(
+                                            text = region.name,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isCurrent) MapPointColors.Obsidian else Color.White
+                                        )
+                                    }
+                                }
                             }
                         }
 

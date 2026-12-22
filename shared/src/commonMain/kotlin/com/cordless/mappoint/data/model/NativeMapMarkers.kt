@@ -12,9 +12,16 @@ data class NativeMapPin(
 )
 
 object NativeMapMarkers {
-    fun markersFor(gameId: String): List<NativeMapPin> = when (gameId) {
+    fun markersFor(gameId: String, subRegionId: String? = null): List<NativeMapPin> = when (gameId) {
         "gta-6" -> gta6Pins
-        "borderlands-3" -> borderlands3Pins
+        "borderlands-3" -> when (subRegionId?.lowercase()) {
+            "pandora" -> bl3PandoraPins
+            "promethea" -> bl3PrometheaPins
+            "athenas" -> bl3AthenasPins
+            "eden-6" -> bl3Eden6Pins
+            "nekrotafeyo" -> bl3NekrotafeyoPins
+            else -> bl3PandoraPins + bl3PrometheaPins + bl3AthenasPins + bl3Eden6Pins + bl3NekrotafeyoPins
+        }
         "sunset-overdrive" -> sunsetOverdrivePins
         "minecraft-dungeons-2" -> mcd2Pins
         "mortal-shell-2" -> mortalShell2Pins
@@ -94,7 +101,7 @@ object NativeMapMarkers {
         NativeMapPin("g-golf-1", "Leaf Links Golf Course", "Golf Course", "Vice Bay", "9-hole island championship golf club.", 0.76f, 0.40f)
     )
 
-    private val borderlands3Pins = listOf(
+    private val bl3PandoraPins = listOf(
         NativeMapPin("bl3-1", "The Droughts Typhon Log #1", "Typhon Logs", "The Droughts · Pandora", "Perched on the rocky ledge above the bandit camp.", 0.40f, 0.46f),
         NativeMapPin("bl3-2", "The Droughts Typhon Log #2", "Typhon Logs", "The Droughts · Pandora", "Inside the rusted skag den tunnel.", 0.54f, 0.34f),
         NativeMapPin("bl3-3", "Droughts Typhon Dead Drop", "Typhon Dead Drops", "The Droughts · Pandora", "Unlocks after finding all 3 Typhon Logs in the zone.", 0.49f, 0.41f),
@@ -106,6 +113,55 @@ object NativeMapMarkers {
         NativeMapPin("bl3-9", "Lavender Crawly Hunt", "Legendary Hunts", "The Droughts · Pandora", "Sir Hammerlock's varkid legendary hunt.", 0.62f, 0.30f),
         NativeMapPin("bl3-10", "Ellie's Hijack Technical", "Hijack Targets", "Devil's Razor", "Steal the heavy-armor technical and return to Catch-A-Ride.", 0.44f, 0.68f),
         NativeMapPin("bl3-11", "Roland's Rest Fast Travel", "Fast Travel", "Devil's Razor", "Main Crimson Raiders hub station.", 0.53f, 0.65f)
+    )
+
+    private val bl3PrometheaPins = listOf(
+        NativeMapPin("bl3-pr-1", "Meridian Metroplex Typhon Log #1", "Typhon Logs", "Meridian Metroplex", "On the elevated catwalk overlooking the Maliwan blockade.", 0.32f, 0.42f),
+        NativeMapPin("bl3-pr-2", "Lectra City Typhon Log #2", "Typhon Logs", "Lectra City", "Down the neon alley behind Moxxi's subway entrance.", 0.58f, 0.31f),
+        NativeMapPin("bl3-pr-3", "Metroplex Typhon Dead Drop", "Typhon Dead Drops", "Meridian Metroplex", "Hidden in the maintenance tunnel under the monorail.", 0.46f, 0.52f),
+        NativeMapPin("bl3-pr-4", "Atlas HQ Executive Red Chest", "Red Chests", "Atlas HQ", "Behind Rhys's office mezzanine after clearing Maliwan troops.", 0.70f, 0.44f),
+        NativeMapPin("bl3-pr-5", "Meridian Crimson Radio", "Crimson Radio", "Meridian Outskirts", "Jump from the billboard scaffolding onto the comms tower.", 0.28f, 0.62f),
+        NativeMapPin("bl3-pr-6", "Dead Claptrap — Subway", "Dead Claptraps", "Lectra City", "Lying beside the electrified railcar in the metro tunnel.", 0.52f, 0.66f),
+        NativeMapPin("bl3-pr-7", "Eridian Writing — Skywell", "Eridian Writings", "Skywell-27", "Low-gravity alcove near the thruster exhaust shaft.", 0.74f, 0.28f),
+        NativeMapPin("bl3-pr-8", "Gigamind Boss Arena", "Bosses", "Meridian Metroplex", "Drops the Smart-Gun XXL legendary SMG.", 0.41f, 0.34f),
+        NativeMapPin("bl3-pr-9", "Katagawa Ball Arena", "Bosses", "Skywell-27", "Drops the Brainstormer legendary shotgun.", 0.68f, 0.65f),
+        NativeMapPin("bl3-pr-10", "Meridian Metroplex Fast Travel", "Fast Travel", "Meridian Metroplex", "Central Atlas transit hub and Catch-A-Ride bay.", 0.48f, 0.45f)
+    )
+
+    private val bl3AthenasPins = listOf(
+        NativeMapPin("bl3-at-1", "Stormhaven Typhon Log #1", "Typhon Logs", "Stormhaven Square", "On the stone balcony overlooking the misty ravine.", 0.34f, 0.58f),
+        NativeMapPin("bl3-at-2", "Courtyard Typhon Log #2", "Typhon Logs", "Monastery Courtyard", "Tucked behind the bell tower archway.", 0.56f, 0.44f),
+        NativeMapPin("bl3-at-3", "Athenas Typhon Dead Drop", "Typhon Dead Drops", "Anchorhold", "Inside the flooded cellar beneath the brewery.", 0.64f, 0.56f),
+        NativeMapPin("bl3-at-4", "Private Beans' Red Chest", "Red Chests", "Anchorhold", "Reward vault in the graveyard mausoleum.", 0.47f, 0.34f),
+        NativeMapPin("bl3-at-5", "Chupacabratch Legendary Hunt", "Legendary Hunts", "Courtyard", "Hammerlock's ratch boss inside the ruined garden.", 0.42f, 0.48f),
+        NativeMapPin("bl3-at-6", "Dead Claptrap — Cliffside", "Dead Claptraps", "Stormhaven Square", "Resting on the broken stone bridge near the waterfall.", 0.28f, 0.41f),
+        NativeMapPin("bl3-at-7", "Captain Traunt Boss Arena", "Bosses", "The Anchorhold", "Final monastery courtyard — drops Kaoson on Mayhem 6+.", 0.72f, 0.36f),
+        NativeMapPin("bl3-at-8", "Athenas Landing Fast Travel", "Fast Travel", "Stormhaven Square", "Drop-pod landing pad at the base of the monastery.", 0.25f, 0.68f)
+    )
+
+    private val bl3Eden6Pins = listOf(
+        NativeMapPin("bl3-ed-1", "Floodmoor Basin Typhon Log #1", "Typhon Logs", "Floodmoor Basin", "On the mossy stump beside Reliance's wooden boardwalk.", 0.36f, 0.52f),
+        NativeMapPin("bl3-ed-2", "Jakobs Estate Typhon Log #2", "Typhon Logs", "Jakobs Estate", "Behind the hedge maze fountain near the theater.", 0.66f, 0.36f),
+        NativeMapPin("bl3-ed-3", "Ambermire Typhon Dead Drop", "Typhon Dead Drops", "Ambermire", "Inside the sunken barge hull past the jabber camp.", 0.52f, 0.66f),
+        NativeMapPin("bl3-ed-4", "Family Jewel Red Chest", "Red Chests", "Voracious Canopy", "Hidden behind the crashed starship's cargo bulkhead.", 0.44f, 0.32f),
+        NativeMapPin("bl3-ed-5", "Floodmoor Crimson Radio", "Crimson Radio", "Floodmoor Basin", "Climb the crane above the lumber mill.", 0.58f, 0.48f),
+        NativeMapPin("bl3-ed-6", "Dead Claptrap — Bayou", "Dead Claptraps", "Ambermire", "Half-submerged under the giant cypress roots.", 0.31f, 0.64f),
+        NativeMapPin("bl3-ed-7", "Eridian Writing — Anvil", "Eridian Writings", "The Anvil", "Inside the upper prison cellblock alcove.", 0.72f, 0.58f),
+        NativeMapPin("bl3-ed-8", "Jabbermogwai Legendary Hunt", "Legendary Hunts", "Voracious Canopy", "Swamp waterfall grotto — duplicates when hit with Cryo.", 0.38f, 0.38f),
+        NativeMapPin("bl3-ed-9", "Graveward Vault Boss", "Bosses", "The Floating Tomb", "Massive Vault Monster — prime legendary farm.", 0.74f, 0.42f),
+        NativeMapPin("bl3-ed-10", "Reliance Fast Travel", "Fast Travel", "Floodmoor Basin", "Clay's timber town headquarters.", 0.46f, 0.50f)
+    )
+
+    private val bl3NekrotafeyoPins = listOf(
+        NativeMapPin("bl3-nk-1", "Desolation's Edge Typhon Log #1", "Typhon Logs", "Desolation's Edge", "On the glowing sandstone ridge overlooking the canyon.", 0.35f, 0.48f),
+        NativeMapPin("bl3-nk-2", "Tazendeer Ruins Typhon Log #2", "Typhon Logs", "Tazendeer Ruins", "Inside the overgrown Eridian amphitheater.", 0.62f, 0.36f),
+        NativeMapPin("bl3-nk-3", "Nekrotafeyo Typhon Dead Drop", "Typhon Dead Drops", "Desolation's Edge", "Tucked inside the crystalline cave behind the waterfall.", 0.49f, 0.56f),
+        NativeMapPin("bl3-nk-4", "Pyre of Stars Red Chest", "Red Chests", "The Pyre of Stars", "Behind the rotating Eridian obelisk gate.", 0.72f, 0.46f),
+        NativeMapPin("bl3-nk-5", "Desolation Crimson Radio", "Crimson Radio", "Desolation's Edge", "Atop the Maliwan forward relay spire.", 0.42f, 0.33f),
+        NativeMapPin("bl3-nk-6", "Dead Claptrap — Ruins", "Dead Claptraps", "Tazendeer Ruins", "Wedged between two fallen Eridian columns.", 0.57f, 0.64f),
+        NativeMapPin("bl3-nk-7", "Eridian Slab — First Vault", "Eridian Writings", "The Pyre of Stars", "Final Eridian lore inscription near the Vault pedestal.", 0.68f, 0.60f),
+        NativeMapPin("bl3-nk-8", "General Traunt Boss Arena", "Bosses", "Desolation's Edge", "Maliwan base commander — drops Recursion shotgun.", 0.30f, 0.62f),
+        NativeMapPin("bl3-nk-9", "Typhon's Camp Fast Travel", "Fast Travel", "Desolation's Edge", "Typhon DeLeon's base camp and Drop Pod.", 0.46f, 0.44f)
     )
 
     private val sunsetOverdrivePins = listOf(

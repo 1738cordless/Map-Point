@@ -15,6 +15,10 @@ $env:PATH = "$jdkDir\bin;$gradleDir\bin;$env:PATH"
 
 Push-Location $root
 try {
+    # Close any open Map Point.exe so jpackage can overwrite the app-image cleanly
+    Get-Process -Name "Map Point" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 300
+
     & "$gradleDir\bin\gradle.bat" :desktop:createDistributable :app:assembleDebug --no-daemon
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

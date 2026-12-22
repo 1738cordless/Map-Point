@@ -4,8 +4,13 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 
 data class MapSubRegion(
+    val id: String,
     val name: String,
-    val url: String
+    val subtitle: String = "",
+    val url: String,
+    val mapPreviewRes: String = "",
+    val mapBorderColor: Color = Color(0xFF0A0B0E),
+    val tileBaseUrl: String? = null
 )
 
 data class MapCategoryPreset(
@@ -58,6 +63,7 @@ data class SavedGameFilterState(
     val hideFound: Boolean = false,
     val foundMarkers: List<String> = emptyList(),
     val nightMode: Boolean = false,
+    val activeSubRegionId: String = "",
     val savedWebStorageJson: String = "",
     val lastUrl: String = "",
     val lastOpenedEpochMs: Long = 0L
@@ -266,11 +272,46 @@ object CuratedGameCatalog {
             logoRes = "logo_borderlands_3",
             mapPreviewRes = "map_preview_borderlands_3",
             subRegions = listOf(
-                MapSubRegion("Pandora", "https://mapgenie.io/borderlands-3/maps/pandora"),
-                MapSubRegion("Promethea", "https://mapgenie.io/borderlands-3/maps/promethea"),
-                MapSubRegion("Athenas", "https://mapgenie.io/borderlands-3/maps/athenas"),
-                MapSubRegion("Eden-6", "https://mapgenie.io/borderlands-3/maps/eden-6"),
-                MapSubRegion("Nekrotafeyo", "https://mapgenie.io/borderlands-3/maps/nekrotafeyo")
+                MapSubRegion(
+                    id = "pandora",
+                    name = "Pandora",
+                    subtitle = "The Droughts · Ascension Bluff · Devil's Razor",
+                    url = "https://mapgenie.io/borderlands-3/maps/pandora",
+                    mapPreviewRes = "map_preview_borderlands_3",
+                    mapBorderColor = Color(0xFFC89167)
+                ),
+                MapSubRegion(
+                    id = "promethea",
+                    name = "Promethea",
+                    subtitle = "Meridian Metroplex · Lectra City · Atlas HQ",
+                    url = "https://mapgenie.io/borderlands-3/maps/promethea",
+                    mapPreviewRes = "map_preview_bl3_promethea",
+                    mapBorderColor = Color(0xFF213242)
+                ),
+                MapSubRegion(
+                    id = "athenas",
+                    name = "Athenas",
+                    subtitle = "Stormhaven Square · Anchorhold · Courtyard",
+                    url = "https://mapgenie.io/borderlands-3/maps/athenas",
+                    mapPreviewRes = "map_preview_bl3_athenas",
+                    mapBorderColor = Color(0xFF1A2C36)
+                ),
+                MapSubRegion(
+                    id = "eden-6",
+                    name = "Eden-6",
+                    subtitle = "Floodmoor Basin · Jakobs Estate · Ambermire",
+                    url = "https://mapgenie.io/borderlands-3/maps/eden-6",
+                    mapPreviewRes = "map_preview_bl3_eden6",
+                    mapBorderColor = Color(0xFF19261C)
+                ),
+                MapSubRegion(
+                    id = "nekrotafeyo",
+                    name = "Nekrotafeyo",
+                    subtitle = "Desolation's Edge · Tazendeer Ruins · Pyre of Stars",
+                    url = "https://mapgenie.io/borderlands-3/maps/nekrotafeyo",
+                    mapPreviewRes = "map_preview_bl3_nekrotafeyo",
+                    mapBorderColor = Color(0xFF19172C)
+                )
             ),
             categories = listOf(
                 MapCategoryPreset("typhon-logs", "Typhon Logs", "Collectibles", "Collections", "vault", Color(0xFFF5C42F), listOf("typhon")),
