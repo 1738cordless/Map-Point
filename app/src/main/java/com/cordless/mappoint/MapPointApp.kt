@@ -29,6 +29,7 @@ import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.repository.MapPreferencesRepository
 import com.cordless.mappoint.data.updater.AppUpdater
 import com.cordless.mappoint.data.updater.UpdateUiState
+import com.cordless.mappoint.ui.cheats.CheatsScreen
 import com.cordless.mappoint.ui.home.HomeHubScreen
 import com.cordless.mappoint.ui.map.InteractiveMapScreen
 import com.cordless.mappoint.ui.updater.UpdaterDialog
@@ -140,6 +141,9 @@ fun MapPointApp(
                         scope.launch { appUpdater.checkForUpdates(silent = false) }
                     }
                 },
+                onOpenCheats = {
+                    navController.navigate("cheats") { launchSingleTop = true }
+                },
                 onControllerUsed = onControllerUsed
             )
         }
@@ -181,7 +185,23 @@ fun MapPointApp(
                         preferencesRepository.clearFilters(game.id)
                     }
                 },
+                onOpenCheats = {
+                    navController.navigate("cheats") { launchSingleTop = true }
+                },
                 onControllerUsed = onControllerUsed
+            )
+        }
+
+        composable("cheats") {
+            val cheatsInputActive = !showUpdaterDialog && currentRoute == "cheats"
+            CheatsScreen(
+                isControllerActive = isControllerActive,
+                isInputActive = cheatsInputActive,
+                onBack = {
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    }
+                }
             )
         }
     }

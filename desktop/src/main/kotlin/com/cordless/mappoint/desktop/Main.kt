@@ -74,6 +74,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.cordless.mappoint.data.model.CuratedGameCatalog
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.updater.UpdateUiState
+import com.cordless.mappoint.ui.cheats.CheatsScreen
 import com.cordless.mappoint.ui.controller.GamepadButton
 import com.cordless.mappoint.ui.controller.GamepadInputBus
 import com.cordless.mappoint.ui.home.HomeHubScreen
@@ -92,6 +93,7 @@ private val ConsoleEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private sealed interface DesktopScreen {
     data object Hub : DesktopScreen
     data class MapView(val gameId: String, val openFilters: Boolean) : DesktopScreen
+    data class Cheats(val returnTo: DesktopScreen) : DesktopScreen
 }
 
 private fun createAppWindowIcon(): BitmapPainter {
@@ -116,7 +118,7 @@ private fun createAppWindowIcon(): BitmapPainter {
 
 fun main() = application {
     val prefs = remember { DesktopPreferencesRepository() }
-    val updater = remember { DesktopAppUpdater(currentVersion = "1.5.1") }
+    val updater = remember { DesktopAppUpdater(currentVersion = "1.6.0") }
     val appIcon = remember { createAppWindowIcon() }
     val windowState = rememberWindowState(
         size = DpSize(1320.dp, 840.dp),
@@ -477,6 +479,9 @@ private fun DesktopMapPointApp(
                             scope.launch { appUpdater.checkForUpdates(silent = false) }
                         }
                     },
+                    onOpenCheats = {
+                        currentScreen = DesktopScreen.Cheats(returnTo = DesktopScreen.Hub)
+                    },
                     onControllerUsed = {}
                 )
             }
@@ -496,7 +501,17 @@ private fun DesktopMapPointApp(
                     onClearFilters = {
                         scope.launch { preferencesRepository.clearFilters(game.id) }
                     },
+                    onOpenCheats = {
+                        currentScreen = DesktopScreen.Cheats(returnTo = screen)
+                    },
                     onControllerUsed = {}
+                )
+            }
+            is DesktopScreen.Cheats -> {
+                CheatsScreen(
+                    isControllerActive = isControllerActive,
+                    isInputActive = !showUpdaterDialog,
+                    onBack = { currentScreen = screen.returnTo }
                 )
             }
         }

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -104,6 +105,7 @@ fun HomeHubScreen(
     onOpenGame: (GameMapEntry, Boolean) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onOpenUpdater: () -> Unit,
+    onOpenCheats: () -> Unit = {},
     onControllerUsed: () -> Unit
 ) {
     BoxWithConstraints(
@@ -286,6 +288,32 @@ fun HomeHubScreen(
                             contentDescription = "Search",
                             tint = MapPointColors.InkSecondary
                         )
+                    }
+
+                    Surface(
+                        onClick = onOpenCheats,
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF221622),
+                        border = BorderStroke(1.dp, Color(0x55F3B7C8))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SportsEsports,
+                                contentDescription = "Cheats",
+                                tint = Color(0xFFF3B7C8),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Cheats",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFF3B7C8)
+                            )
+                        }
                     }
 
                     Surface(

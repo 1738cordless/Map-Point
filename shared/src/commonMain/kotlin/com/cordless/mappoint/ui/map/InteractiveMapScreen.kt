@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -191,6 +192,7 @@ fun InteractiveMapScreen(
     onBack: () -> Unit,
     onUpdateFilter: ((SavedGameFilterState) -> SavedGameFilterState) -> Unit,
     onClearFilters: () -> Unit,
+    onOpenCheats: (() -> Unit)? = null,
     onControllerUsed: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -1020,6 +1022,34 @@ fun InteractiveMapScreen(
                                 contentDescription = null,
                                 tint = if (showMapSwitcher) MapPointColors.Obsidian else MapPointColors.InkSecondary,
                                 modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (game.id == "gta-6" && onOpenCheats != null) {
+                    Surface(
+                        onClick = onOpenCheats,
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF261826),
+                        border = BorderStroke(1.dp, Color(0x66F3B7C8))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SportsEsports,
+                                contentDescription = "Cheats",
+                                tint = Color(0xFFF3B7C8),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Cheats",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF3B7C8)
                             )
                         }
                     }
