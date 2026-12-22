@@ -1,6 +1,8 @@
 package com.cordless.mappoint.ui.map
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -53,7 +55,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,6 +73,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -79,8 +82,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -107,19 +113,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 private val DrawerEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private const val ATLAS_CELL_PX = 96
 
 private data class ResolvedPin(
     val pin: NativeMapPin,
     val iconKey: String,
-    val color: Color
+    val color: Color,
+    val spriteCol: Int,
+    val spriteRow: Int
 )
 
 private sealed interface FilterRowEntry {
     val stableKey: String
+
+    data class SectionTitle(val title: String) : FilterRowEntry {
+        override val stableKey: String = "sec_$title"
+    }
 
     data class GroupHeader(
         val groupName: String,
@@ -139,11 +155,13 @@ private sealed interface FilterRowEntry {
 }
 
 /**
- * High-performance 100% Native GPU Canvas Interactive Map Engine:
- * - Decodes full-world base map asynchronously on Dispatchers.IO (zero main-thread jank).
- * - Renders base map + all 1:1 custom vector game blips in a single GPU Canvas (zero recomposition during pan/zoom).
- * - Analog stick loop suspends cleanly when idle (0% CPU at rest).
- * - 1:1 native MapGenie Left Pull-Out Filter Sidebar + Right Pull-Out Progress/Features Panel.
+ * 100% Native 60/120fps MapGenie Tile & Sprite Atlas Map Engine:
+ * - Renders bundled genuine MapGenie z=11 base map instantaneously on frame 1, then streams
+ *   live high-res MapGenie XYZ tiles up to z=16 (street-level Vice City detail) via RAM+Disk cache.
+ * - Uses genuine pixel-for-pixel MapGenie icon sprite atlas (`atlas_gta6.png`) on BOTH map & sidebar.
+ * - Seamless infinite ocean/border background color matching each game's real map edge (zero black void).
+ * - Smooth zero-stutter 60/120fps hardware gamepad (Left Stick + held D-Pad + Triggers/Right Stick) & touch.
+ * - 1:1 native MapGenie Left Pull-Out Filter Sidebar + Right Progress Panel + Day/Night toggle (no ads/socials).
  */
 @Composable
 fun InteractiveMapScreen(
@@ -159,20 +177,35 @@ fun InteractiveMapScreen(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val tileCache = remember(context) { SlippyTileCache(context) }
 
-    // Async decode of full-world base map on Dispatchers.IO (never blocks UI thread!)
-    val mapBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.mapPreviewRes) {
+    // Async decode of genuine z=11 base map on Dispatchers.IO
+    val baseMapBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.mapPreviewRes) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val opts = BitmapFactory.Options().apply {
-                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    inPreferredConfig = Bitmap.Config.RGB_565
                 }
                 BitmapFactory.decodeResource(context.resources, game.mapPreviewRes, opts)?.asImageBitmap()
             }.getOrNull()
         }
     }
 
-    // Precompute O(1) lookups once
+    // Async decode of genuine MapGenie sprite atlas (e.g. atlas_gta6.png) on Dispatchers.IO
+    val atlasBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.atlasRes) {
+        val resId = game.atlasRes
+        value = if (resId == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                val opts = BitmapFactory.Options().apply {
+                    inScaled = false
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
     val allResolvedPins = remember(game.id) {
         val catMap = game.categories.associateBy { it.label.lowercase() }
         NativeMapMarkers.markersFor(game.id).map { pin ->
@@ -180,7 +213,9 @@ fun InteractiveMapScreen(
             ResolvedPin(
                 pin = pin,
                 iconKey = meta?.iconKey ?: "collectible",
-                color = meta?.color ?: MapPointColors.AmberAccent
+                color = meta?.color ?: MapPointColors.AmberAccent,
+                spriteCol = meta?.spriteCol ?: -1,
+                spriteRow = meta?.spriteRow ?: -1
             )
         }
     }
@@ -210,23 +245,30 @@ fun InteractiveMapScreen(
         foundCount.toFloat() / allResolvedPins.size.toFloat()
     } else 0f
 
-    // Precompute flattened MapGenie-style Filter Sidebar rows
+    // Build authentic MapGenie Section -> Group -> Category hierarchy
     val filterRows = remember(game.categories, allResolvedPins, filterState, foundSet) {
         val q = filterState.searchQuery.trim().lowercase()
         val pinsByCat = allResolvedPins.groupBy { it.pin.categoryLabel.lowercase() }
         buildList {
-            game.categories.groupBy { it.group }.forEach { (groupName, groupItems) ->
-                val filtered = if (q.isEmpty()) groupItems else groupItems.filter {
-                    it.label.lowercase().contains(q) || groupName.lowercase().contains(q)
+            game.categories.groupBy { it.section }.forEach { (sectionName, sectionCats) ->
+                val matchingInSection = if (q.isEmpty()) sectionCats else sectionCats.filter {
+                    it.label.lowercase().contains(q) || it.group.lowercase().contains(q)
                 }
-                if (filtered.isEmpty()) return@forEach
-                val labels = groupItems.map { it.label }
-                val visCount = labels.count { filterState.isItemVisible(it) }
-                add(FilterRowEntry.GroupHeader(groupName, labels, visCount))
-                filtered.forEach { preset ->
-                    val list = pinsByCat[preset.label.lowercase()].orEmpty()
-                    val found = list.count { it.pin.id.lowercase() in foundSet }
-                    add(FilterRowEntry.CategoryItem(preset, list.size, found))
+                if (matchingInSection.isEmpty()) return@forEach
+                add(FilterRowEntry.SectionTitle(sectionName))
+                sectionCats.groupBy { it.group }.forEach { (groupName, groupItems) ->
+                    val filtered = if (q.isEmpty()) groupItems else groupItems.filter {
+                        it.label.lowercase().contains(q) || groupName.lowercase().contains(q)
+                    }
+                    if (filtered.isEmpty()) return@forEach
+                    val labels = groupItems.map { it.label }
+                    val visCount = labels.count { filterState.isItemVisible(it) }
+                    add(FilterRowEntry.GroupHeader(groupName, labels, visCount))
+                    filtered.forEach { preset ->
+                        val list = pinsByCat[preset.label.lowercase()].orEmpty()
+                        val found = list.count { it.pin.id.lowercase() in foundSet }
+                        add(FilterRowEntry.CategoryItem(preset, list.size, found))
+                    }
                 }
             }
         }
@@ -237,12 +279,22 @@ fun InteractiveMapScreen(
     var inspectedPin by remember { mutableStateOf<ResolvedPin?>(null) }
     var snappedPin by remember { mutableStateOf<ResolvedPin?>(null) }
 
-    // GPU Canvas transform state (read in DrawScope — zero recomposition!)
+    // Bumped ONLY when a new async tile finishes decoding on IO thread
+    var tileRedrawVersion by remember { mutableIntStateOf(0) }
+
+    // Silky GPU camera state (zoom up to 24x for street-level z=16 tiles!)
+    val maxZoom = if (game.tileBaseUrl != null) 24f else 5.0f
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    var zoom by remember { mutableFloatStateOf(1.15f) }
+    var zoom by remember { mutableFloatStateOf(1.25f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
 
-    var filterCursorIndex by remember { mutableIntStateOf(0) }
+    // Tell GamepadInputBus when we are in smooth analog map mode so sticks NEVER emit choppy discrete pulses!
+    DisposableEffect(isInputActive, showLeftFilters, showRightProgress) {
+        GamepadInputBus.analogMapPanActive = isInputActive && !showLeftFilters && !showRightProgress
+        onDispose { GamepadInputBus.analogMapPanActive = false }
+    }
+
+    var filterCursorIndex by remember { mutableIntStateOf(1) }
     val filterListState = rememberLazyListState()
 
     LaunchedEffect(filterRows.size) {
@@ -251,7 +303,6 @@ fun InteractiveMapScreen(
         }
     }
 
-    // Separate scroll effect so cursor movement is NEVER cancelled!
     LaunchedEffect(filterCursorIndex, showLeftFilters) {
         if (showLeftFilters && isControllerActive && filterRows.isNotEmpty()) {
             filterListState.animateScrollToItem(filterCursorIndex.coerceIn(0, filterRows.lastIndex))
@@ -259,10 +310,24 @@ fun InteractiveMapScreen(
     }
 
     fun computeMapDims(vw: Float, vh: Float, bmp: ImageBitmap?): Pair<Float, Float> {
-        val aspect = if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1.2f
-        val fitH = vh * 1.15f
+        val aspect = if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
+        val fitH = vh * 1.1f
         val fitW = fitH * aspect
         return if (fitW < vw) vw to (vw / aspect) else fitW to fitH
+    }
+
+    fun clampPan(rawPan: Offset, curZoom: Float, vw: Float, vh: Float, bmp: ImageBitmap?): Offset {
+        val (baseW, baseH) = computeMapDims(vw, vh, bmp)
+        val maxX = (baseW * curZoom * 0.56f).coerceAtLeast(vw * 0.35f)
+        val maxY = (baseH * curZoom * 0.56f).coerceAtLeast(vh * 0.35f)
+        return Offset(rawPan.x.coerceIn(-maxX, maxX), rawPan.y.coerceIn(-maxY, maxY))
+    }
+
+    fun zoomAroundCenter(targetZoom: Float, curZoom: Float, curPan: Offset, vw: Float, vh: Float, bmp: ImageBitmap?): Pair<Float, Offset> {
+        val clampedZoom = targetZoom.coerceIn(0.65f, maxZoom)
+        val ratio = if (curZoom > 0f) clampedZoom / curZoom else 1f
+        val nextPan = clampPan(Offset(curPan.x * ratio, curPan.y * ratio), clampedZoom, vw, vh, bmp)
+        return clampedZoom to nextPan
     }
 
     fun findNearestPin(
@@ -298,75 +363,135 @@ fun InteractiveMapScreen(
         val vw = viewportSize.width.toFloat()
         val vh = viewportSize.height.toFloat()
         if (vw <= 0f || vh <= 0f) return
-        val targetZoom = 2.1f
-        val (baseW, baseH) = computeMapDims(vw, vh, mapBitmap)
+        val targetZoom = if (game.tileBaseUrl != null) 4.0f else 2.2f
+        val (baseW, baseH) = computeMapDims(vw, vh, baseMapBitmap)
         zoom = targetZoom
-        panOffset = Offset(
-            x = -(rp.pin.x - 0.5f) * baseW * targetZoom,
-            y = -(rp.pin.y - 0.5f) * baseH * targetZoom
+        panOffset = clampPan(
+            Offset(
+                x = -(rp.pin.x - 0.5f) * baseW * targetZoom,
+                y = -(rp.pin.y - 0.5f) * baseH * targetZoom
+            ),
+            targetZoom, vw, vh, baseMapBitmap
         )
         inspectedPin = rp
         showRightProgress = false
         showLeftFilters = false
     }
 
-    // Idle-suspending 60/120fps analog stick pan & zoom loop (0% CPU when sticks are centered!)
+    // Silky 60/120fps continuous analog stick + held D-Pad + trigger zoom loop (0% CPU at rest, 0 stutter!)
     val latestPins by rememberUpdatedState(visiblePins)
-    val latestBmp by rememberUpdatedState(mapBitmap)
+    val latestBmp by rememberUpdatedState(baseMapBitmap)
     LaunchedEffect(isInputActive, showLeftFilters, showRightProgress) {
         if (!isInputActive || showLeftFilters || showRightProgress) return@LaunchedEffect
         val activeFlow = combine(
             GamepadInputBus.leftStick,
             GamepadInputBus.rightStick,
+            GamepadInputBus.dpadVector,
             GamepadInputBus.triggerZoom
-        ) { ls, rs, tz -> ls != Offset.Zero || rs != Offset.Zero || tz != 0f }
+        ) { ls, rs, dp, tz ->
+            ls != Offset.Zero || rs != Offset.Zero || dp != Offset.Zero || tz != 0f
+        }
 
         while (true) {
-            // Suspend completely until stick or trigger moves
             activeFlow.first { it }
             var lastNanos = 0L
+            var lastSnapCheckMs = 0L
+            var velX = 0f
+            var velY = 0f
+
             while (true) {
                 val ls = GamepadInputBus.leftStick.value
                 val rs = GamepadInputBus.rightStick.value
+                val dp = GamepadInputBus.dpadVector.value
                 val tz = GamepadInputBus.triggerZoom.value
-                if (ls == Offset.Zero && rs == Offset.Zero && tz == 0f) break
+
+                val inputX = if (ls.x != 0f) ls.x else dp.x * 0.85f
+                val inputY = if (ls.y != 0f) ls.y else dp.y * 0.85f
+                val zoomInput = when {
+                    tz != 0f -> tz
+                    rs.y != 0f -> -rs.y
+                    else -> 0f
+                }
+
+                val hasVelocity = hypot(velX, velY) > 6f
+                if (inputX == 0f && inputY == 0f && zoomInput == 0f && !hasVelocity) break
 
                 withFrameNanos { nanos ->
                     if (lastNanos != 0L) {
-                        val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                        val speed = 680f
-                        val nextZoom = when {
-                            tz != 0f -> (zoom + tz * 1.7f * dt).coerceIn(0.75f, 4.5f)
-                            rs.y != 0f -> (zoom - rs.y * 1.7f * dt).coerceIn(0.75f, 4.5f)
-                            else -> zoom
+                        val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.04f)
+                        val vw = viewportSize.width.toFloat()
+                        val vh = viewportSize.height.toFloat()
+
+                        // Smoothly interpolate pan velocity for buttery console glide + inertia
+                        val targetVelX = -inputX * 820f
+                        val targetVelY = -inputY * 820f
+                        val blend = (14f * dt).coerceIn(0f, 1f)
+                        velX += (targetVelX - velX) * blend
+                        velY += (targetVelY - velY) * blend
+
+                        var curZoom = zoom
+                        var curPan = panOffset
+
+                        if (zoomInput != 0f) {
+                            // Exponential zoom feels identically smooth at 1x and 20x!
+                            val factor = kotlin.math.exp(zoomInput * 1.65f * dt)
+                            val res = zoomAroundCenter(curZoom * factor, curZoom, curPan, vw, vh, latestBmp)
+                            curZoom = res.first
+                            curPan = res.second
                         }
-                        zoom = nextZoom
-                        val maxX = (viewportSize.width * 0.9f) * nextZoom
-                        val maxY = (viewportSize.height * 0.9f) * nextZoom
-                        val nextPan = Offset(
-                            x = (panOffset.x - ls.x * speed * dt).coerceIn(-maxX, maxX),
-                            y = (panOffset.y - ls.y * speed * dt).coerceIn(-maxY, maxY)
-                        )
-                        panOffset = nextPan
-                        snappedPin = findNearestPin(
-                            targetX = viewportSize.width / 2f,
-                            targetY = viewportSize.height / 2f,
-                            radiusPx = with(density) { 36.dp.toPx() },
-                            pins = latestPins,
-                            vw = viewportSize.width.toFloat(),
-                            vh = viewportSize.height.toFloat(),
-                            bmp = latestBmp,
-                            curPan = nextPan,
-                            curZoom = nextZoom
-                        )
+
+                        if (velX != 0f || velY != 0f) {
+                            curPan = clampPan(
+                                Offset(curPan.x + velX * dt, curPan.y + velY * dt),
+                                curZoom, vw, vh, latestBmp
+                            )
+                        }
+
+                        zoom = curZoom
+                        panOffset = curPan
+
+                        // Throttled snap detection (never triggers 60Hz recomposition while panning!)
+                        val nowMs = SystemClock.uptimeMillis()
+                        if (nowMs - lastSnapCheckMs > 120L) {
+                            lastSnapCheckMs = nowMs
+                            val nextSnap = findNearestPin(
+                                targetX = vw / 2f,
+                                targetY = vh / 2f,
+                                radiusPx = with(density) { 34.dp.toPx() },
+                                pins = latestPins,
+                                vw = vw,
+                                vh = vh,
+                                bmp = latestBmp,
+                                curPan = curPan,
+                                curZoom = curZoom
+                            )
+                            if (nextSnap?.pin?.id != snappedPin?.pin?.id) {
+                                snappedPin = nextSnap
+                            }
+                        }
                     }
                     lastNanos = nanos
                 }
             }
+
+            // Final accurate snap check when stick comes to rest
+            val vw = viewportSize.width.toFloat()
+            val vh = viewportSize.height.toFloat()
+            snappedPin = findNearestPin(
+                targetX = vw / 2f,
+                targetY = vh / 2f,
+                radiusPx = with(density) { 36.dp.toPx() },
+                pins = latestPins,
+                vw = vw,
+                vh = vh,
+                bmp = latestBmp,
+                curPan = panOffset,
+                curZoom = zoom
+            )
         }
     }
 
-    // Stable single-collector hardware button handler (never restarts on snap/cursor change!)
+    // Hardware button handler (NO choppy 110px D-Pad teleports on map!)
     val latestShowLeft by rememberUpdatedState(showLeftFilters)
     val latestShowRight by rememberUpdatedState(showRightProgress)
     val latestInspected by rememberUpdatedState(inspectedPin)
@@ -381,14 +506,24 @@ fun InteractiveMapScreen(
             when {
                 latestShowLeft -> {
                     val rows = latestFilterRows
+                    fun stepCursor(delta: Int) {
+                        if (rows.isEmpty()) return
+                        var next = (latestCursor + delta + rows.size) % rows.size
+                        var guard = 0
+                        while (rows[next] is FilterRowEntry.SectionTitle && guard < rows.size) {
+                            next = (next + delta + rows.size) % rows.size
+                            guard++
+                        }
+                        filterCursorIndex = next
+                    }
                     when (btn) {
-                        GamepadButton.DOWN -> if (rows.isNotEmpty()) filterCursorIndex = (latestCursor + 1) % rows.size
-                        GamepadButton.UP -> if (rows.isNotEmpty()) filterCursorIndex = (latestCursor - 1 + rows.size) % rows.size
+                        GamepadButton.DOWN -> stepCursor(1)
+                        GamepadButton.UP -> stepCursor(-1)
                         GamepadButton.A -> {
                             when (val entry = rows.getOrNull(latestCursor)) {
                                 is FilterRowEntry.GroupHeader -> onUpdateFilter { it.toggleGroup(entry.itemLabels) }
                                 is FilterRowEntry.CategoryItem -> onUpdateFilter { it.toggleItem(entry.preset.label) }
-                                null -> {}
+                                else -> {}
                             }
                         }
                         GamepadButton.Y -> {
@@ -411,6 +546,8 @@ fun InteractiveMapScreen(
                 }
 
                 else -> {
+                    val vw = viewportSize.width.toFloat()
+                    val vh = viewportSize.height.toFloat()
                     when (btn) {
                         GamepadButton.X -> {
                             inspectedPin = null
@@ -436,19 +573,30 @@ fun InteractiveMapScreen(
                         }
                         GamepadButton.Y -> {
                             panOffset = Offset.Zero
-                            zoom = 1.15f
+                            zoom = 1.25f
                         }
-                        GamepadButton.LB -> zoom = (zoom - 0.35f).coerceIn(0.75f, 4.5f)
-                        GamepadButton.RB -> zoom = (zoom + 0.35f).coerceIn(0.75f, 4.5f)
-                        GamepadButton.UP -> panOffset = Offset(panOffset.x, panOffset.y + 110f)
-                        GamepadButton.DOWN -> panOffset = Offset(panOffset.x, panOffset.y - 110f)
-                        GamepadButton.LEFT -> panOffset = Offset(panOffset.x + 110f, panOffset.y)
-                        GamepadButton.RIGHT -> panOffset = Offset(panOffset.x - 110f, panOffset.y)
+                        GamepadButton.LB -> {
+                            val res = zoomAroundCenter(zoom / 1.4f, zoom, panOffset, vw, vh, latestBmp)
+                            zoom = res.first
+                            panOffset = res.second
+                        }
+                        GamepadButton.RB -> {
+                            val res = zoomAroundCenter(zoom * 1.4f, zoom, panOffset, vw, vh, latestBmp)
+                            zoom = res.first
+                            panOffset = res.second
+                        }
+                        else -> {}
                     }
                 }
             }
         }
     }
+
+    // Seamless infinite border/ocean color matching the map's actual edge!
+    val isNight = filterState.nightMode && game.nightTileBaseUrl != null
+    val activeBorderColor = if (isNight) (game.nightBorderColor ?: game.mapBorderColor) else game.mapBorderColor
+    val activeTileUrl = if (isNight) game.nightTileBaseUrl else game.tileBaseUrl
+    val tileNamespace = "${game.id}_${if (isNight) "night" else "day"}"
 
     val pinRadiusPx = with(density) { 14.dp.toPx() }
     val selectedPinRadiusPx = with(density) { 17.5.dp.toPx() }
@@ -456,26 +604,23 @@ fun InteractiveMapScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MapPointColors.Obsidian)
+            .background(activeBorderColor)
             .onSizeChanged { viewportSize = it }
     ) {
-        // Single GPU Canvas: Full-World Base Map + All 1:1 Vector Game Blips (0 recomposition on pan/zoom!)
+        // Silky 60/120fps GPU Canvas: Seamless Ocean + Genuine MapGenie Slippy Tiles + Genuine Atlas Sprites!
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
-                        val nextZoom = (zoom * gestureZoom).coerceIn(0.75f, 4.5f)
+                        val vw = size.width.toFloat()
+                        val vh = size.height.toFloat()
+                        val (nextZoom, zoomedPan) = zoomAroundCenter(zoom * gestureZoom, zoom, panOffset, vw, vh, latestBmp)
                         zoom = nextZoom
-                        val maxX = (size.width * 0.9f) * nextZoom
-                        val maxY = (size.height * 0.9f) * nextZoom
-                        panOffset = Offset(
-                            x = (panOffset.x + pan.x).coerceIn(-maxX, maxX),
-                            y = (panOffset.y + pan.y).coerceIn(-maxY, maxY)
-                        )
+                        panOffset = clampPan(zoomedPan + pan, nextZoom, vw, vh, latestBmp)
                     }
                 }
-                .pointerInput(visiblePins, mapBitmap) {
+                .pointerInput(visiblePins, baseMapBitmap) {
                     detectTapGestures { tap ->
                         val hit = findNearestPin(
                             targetX = tap.x,
@@ -484,7 +629,7 @@ fun InteractiveMapScreen(
                             pins = visiblePins,
                             vw = size.width.toFloat(),
                             vh = size.height.toFloat(),
-                            bmp = mapBitmap,
+                            bmp = baseMapBitmap,
                             curPan = panOffset,
                             curZoom = zoom
                         )
@@ -492,7 +637,11 @@ fun InteractiveMapScreen(
                     }
                 }
         ) {
-            val bmp = mapBitmap ?: return@Canvas
+            // Read tileRedrawVersion inside DrawScope so newly decoded tiles repaint automatically
+            @Suppress("UNUSED_VARIABLE")
+            val tv = tileRedrawVersion
+
+            val bmp = baseMapBitmap
             val vw = size.width
             val vh = size.height
             val (baseW, baseH) = computeMapDims(vw, vh, bmp)
@@ -500,17 +649,81 @@ fun InteractiveMapScreen(
             val scaledH = baseH * zoom
             val cx = vw / 2f
             val cy = vh / 2f
-            val left = (cx + panOffset.x - scaledW / 2f).roundToInt()
-            val top = (cy + panOffset.y - scaledH / 2f).roundToInt()
+            val mapLeft = cx + panOffset.x - scaledW / 2f
+            val mapTop = cy + panOffset.y - scaledH / 2f
 
-            drawImage(
-                image = bmp,
-                dstOffset = IntOffset(left, top),
-                dstSize = IntSize(scaledW.roundToInt().coerceAtLeast(1), scaledH.roundToInt().coerceAtLeast(1))
-            )
+            // 1. Instant frame-1 bundled base map (sub-pixel floating-point transform — ZERO jitter!)
+            if (bmp != null && !isNight) {
+                withTransform({
+                    translate(left = mapLeft, top = mapTop)
+                    scale(scaleX = scaledW / bmp.width.toFloat(), scaleY = scaledH / bmp.height.toFloat(), pivot = Offset.Zero)
+                }) {
+                    drawImage(
+                        image = bmp,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(bmp.width, bmp.height),
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(bmp.width, bmp.height),
+                        filterQuality = FilterQuality.Medium
+                    )
+                }
+            }
 
-            // Draw all visible 1:1 vector blips directly on GPU Canvas
+            // 2. Live high-res MapGenie XYZ slippy tile streaming (z = 11..16 street-level crispness!)
+            if (activeTileUrl != null && (isNight || scaledW > 1100f)) {
+                val rawZ = 11 + floor(ln((scaledW / 1024f).coerceAtLeast(1f)) / ln(2f)).toInt()
+                val targetZ = rawZ.coerceIn(11, game.maxTileZoom)
+                val zScale = 1 shl (targetZ - 11)
+                val gridCount = 4 * zScale
+                val originIdx = 1018 * zScale
+                val tileScreenW = scaledW / gridCount
+                val tileScreenH = scaledH / gridCount
+
+                val minCol = floor((-mapLeft) / tileScreenW).toInt().coerceIn(0, gridCount - 1)
+                val maxCol = ceil((vw - mapLeft) / tileScreenW).toInt().coerceIn(0, gridCount - 1)
+                val minRow = floor((-mapTop) / tileScreenH).toInt().coerceIn(0, gridCount - 1)
+                val maxRow = ceil((vh - mapTop) / tileScreenH).toInt().coerceIn(0, gridCount - 1)
+
+                for (r in minRow..maxRow) {
+                    for (c in minCol..maxCol) {
+                        val tileBmp = tileCache.getTile(
+                            cacheNamespace = tileNamespace,
+                            baseUrl = activeTileUrl,
+                            z = targetZ,
+                            row = originIdx + r,
+                            col = originIdx + c,
+                            scope = scope,
+                            onTileReady = { v -> tileRedrawVersion = v }
+                        )
+                        if (tileBmp != null) {
+                            val tx = mapLeft + c * tileScreenW
+                            val ty = mapTop + r * tileScreenH
+                            withTransform({
+                                translate(left = tx, top = ty)
+                                // +0.6px overlap eliminates hairline seam gaps between adjacent tiles
+                                scale(
+                                    scaleX = (tileScreenW + 0.6f) / tileBmp.width.toFloat(),
+                                    scaleY = (tileScreenH + 0.6f) / tileBmp.height.toFloat(),
+                                    pivot = Offset.Zero
+                                )
+                            }) {
+                                drawImage(
+                                    image = tileBmp,
+                                    srcOffset = IntOffset.Zero,
+                                    srcSize = IntSize(tileBmp.width, tileBmp.height),
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = IntSize(tileBmp.width, tileBmp.height),
+                                    filterQuality = FilterQuality.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Draw genuine MapGenie atlas sprite icons (or fallback vector blips) on GPU Canvas
             val selectedId = inspectedPin?.pin?.id ?: (if (isControllerActive) snappedPin?.pin?.id else null)
+            val atlas = atlasBitmap
             for (rp in visiblePins) {
                 val px = cx + panOffset.x + (rp.pin.x - 0.5f) * scaledW
                 val py = cy + panOffset.y + (rp.pin.y - 0.5f) * scaledH
@@ -518,31 +731,56 @@ fun InteractiveMapScreen(
 
                 val isSelected = rp.pin.id == selectedId
                 val isFound = rp.pin.id.lowercase() in foundSet
-                with(GameBlipRenderer) {
-                    drawMapBlip(
-                        iconKey = rp.iconKey,
-                        tint = rp.color,
-                        center = Offset(px, py),
-                        radius = if (isSelected) selectedPinRadiusPx else pinRadiusPx,
-                        isFound = isFound,
-                        isSelected = isSelected
+                val alpha = if (isFound) 0.40f else 1f
+
+                if (atlas != null && rp.spriteCol >= 0 && rp.spriteRow >= 0) {
+                    val iconPx = ((if (isSelected) 34.dp else 26.dp).toPx()).roundToInt()
+                    val half = iconPx / 2
+                    if (isSelected) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.25f),
+                            radius = half * 1.25f,
+                            center = Offset(px, py)
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = half * 1.25f,
+                            center = Offset(px, py),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                    drawImage(
+                        image = atlas,
+                        srcOffset = IntOffset(rp.spriteCol * ATLAS_CELL_PX, rp.spriteRow * ATLAS_CELL_PX),
+                        srcSize = IntSize(ATLAS_CELL_PX, ATLAS_CELL_PX),
+                        dstOffset = IntOffset(px.roundToInt() - half, py.roundToInt() - half),
+                        dstSize = IntSize(iconPx, iconPx),
+                        alpha = alpha,
+                        filterQuality = FilterQuality.Medium
                     )
+                    if (isFound) {
+                        drawCircle(
+                            color = MapPointColors.SuccessGreen,
+                            radius = 4.5.dp.toPx(),
+                            center = Offset(px + half * 0.65f, py + half * 0.65f)
+                        )
+                    }
+                } else {
+                    with(GameBlipRenderer) {
+                        drawMapBlip(
+                            iconKey = rp.iconKey,
+                            tint = rp.color,
+                            center = Offset(px, py),
+                            radius = if (isSelected) selectedPinRadiusPx else pinRadiusPx,
+                            isFound = isFound,
+                            isSelected = isSelected
+                        )
+                    }
                 }
             }
         }
 
-        // Loading spinner only while async IO decode finishes (~40ms)
-        if (mapBitmap == null) {
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(26.dp),
-                strokeWidth = 2.5.dp,
-                color = MapPointColors.AmberAccent
-            )
-        }
-
-        // Magnetic Center Reticle (Controller only)
+        // Magnetic Center Reticle when Controller is active
         AnimatedVisibility(
             visible = isControllerActive && !showLeftFilters && !showRightProgress,
             enter = fadeIn(tween(150)),
@@ -554,7 +792,7 @@ fun InteractiveMapScreen(
                     .size(34.dp)
                     .border(
                         width = 1.5.dp,
-                        color = if (snappedPin != null) MapPointColors.AmberAccent else Color.White.copy(alpha = 0.65f),
+                        color = if (snappedPin != null) Color.White else Color.White.copy(alpha = 0.65f),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -574,38 +812,51 @@ fun InteractiveMapScreen(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(11.dp),
-            color = MapPointColors.SurfaceDark.copy(alpha = 0.94f),
+            shape = RoundedCornerShape(12.dp),
+            color = MapPointColors.SurfaceDark.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, MapPointColors.BorderStrong)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MapPointColors.InkPrimary)
+                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back to Hub",
+                        tint = MapPointColors.InkPrimary
+                    )
                 }
 
-                // Left Pull-Out Filters trigger (MapGenie style on the left!)
                 Surface(
                     onClick = {
-                        inspectedPin = null
                         showRightProgress = false
+                        inspectedPin = null
                         showLeftFilters = !showLeftFilters
                     },
                     shape = RoundedCornerShape(8.dp),
-                    color = MapPointColors.InkPrimary
+                    color = if (showLeftFilters) MapPointColors.AmberAccent else MapPointColors.InkPrimary
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Rounded.FilterList, contentDescription = "Filters", tint = MapPointColors.Obsidian, modifier = Modifier.size(15.dp))
-                        Text("Filters", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MapPointColors.Obsidian)
+                        Icon(
+                            imageVector = Icons.Rounded.FilterList,
+                            contentDescription = "Filters",
+                            tint = MapPointColors.Obsidian,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Filters",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MapPointColors.Obsidian
+                        )
                     }
                 }
 
@@ -615,7 +866,7 @@ fun InteractiveMapScreen(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .height(22.dp)
-                        .width(76.dp)
+                        .width(74.dp)
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -626,9 +877,9 @@ fun InteractiveMapScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val summary = filterState.summaryLabel() ?: "All categories"
+                    val summary = filterState.summaryLabel() ?: "All markers"
                     Text(
-                        text = "$summary · $foundCount/${allResolvedPins.size}",
+                        text = "$summary · $foundCount/${allResolvedPins.size} found",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (filterState.hasActiveFilter) MapPointColors.AmberAccent else MapPointColors.InkSecondary,
                         maxLines = 1,
@@ -636,36 +887,88 @@ fun InteractiveMapScreen(
                     )
                 }
 
-                // Right Pull-Out Progress & Quick-Jump button
                 IconButton(
                     onClick = {
-                        inspectedPin = null
                         showLeftFilters = false
+                        inspectedPin = null
                         showRightProgress = !showRightProgress
                     },
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.BarChart,
-                        contentDescription = "Progress & Quick Jump",
-                        tint = if (showRightProgress) MapPointColors.AmberAccent else MapPointColors.InkSecondary
+                        contentDescription = "Progress & Features",
+                        tint = if (showRightProgress) MapPointColors.AmberAccent else MapPointColors.InkPrimary
                     )
                 }
             }
         }
 
-        // Touch Zoom & Recenter Buttons
+        // Bottom-Right MapGenie Controls: Day | Night Toggle (for GTA VI) + Zoom +/- + Recenter
         if (!showLeftFilters && !showRightProgress) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(end = 12.dp, bottom = if (isControllerActive) 54.dp else 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(end = 14.dp, bottom = if (isControllerActive) 56.dp else 18.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MapControlButton(Icons.Rounded.Add, "Zoom In") { zoom = (zoom + 0.4f).coerceIn(0.75f, 4.5f) }
-                MapControlButton(Icons.Rounded.Remove, "Zoom Out") { zoom = (zoom - 0.4f).coerceIn(0.75f, 4.5f) }
-                MapControlButton(Icons.Rounded.MyLocation, "Recenter") { panOffset = Offset.Zero; zoom = 1.15f }
+                MapControlButton(Icons.Rounded.Add, "Zoom In") {
+                    val res = zoomAroundCenter(zoom * 1.45f, zoom, panOffset, viewportSize.width.toFloat(), viewportSize.height.toFloat(), baseMapBitmap)
+                    zoom = res.first
+                    panOffset = res.second
+                }
+                MapControlButton(Icons.Rounded.Remove, "Zoom Out") {
+                    val res = zoomAroundCenter(zoom / 1.45f, zoom, panOffset, viewportSize.width.toFloat(), viewportSize.height.toFloat(), baseMapBitmap)
+                    zoom = res.first
+                    panOffset = res.second
+                }
+                MapControlButton(Icons.Rounded.MyLocation, "Recenter") {
+                    panOffset = Offset.Zero
+                    zoom = 1.25f
+                }
+
+                // Authentic GTA VI MapGenie Day | Night pill toggle
+                if (game.nightTileBaseUrl != null) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = (game.sidebarTint ?: MapPointColors.SurfaceDark).copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = { onUpdateFilter { it.copy(nightMode = false) } },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (!isNight) Color.White else Color.Transparent
+                            ) {
+                                Text(
+                                    text = "Day",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (!isNight) Color(0xFF281725) else Color.White
+                                )
+                            }
+                            Surface(
+                                onClick = { onUpdateFilter { it.copy(nightMode = true) } },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isNight) Color.White else Color.Transparent
+                            ) {
+                                Text(
+                                    text = "Night",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isNight) Color(0xFF1F2150) else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -678,12 +981,12 @@ fun InteractiveMapScreen(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 12.dp, end = 60.dp, bottom = if (isControllerActive) 54.dp else 16.dp)
+                .padding(start = 14.dp, end = 120.dp, bottom = if (isControllerActive) 56.dp else 18.dp)
         ) {
             displayPin?.let { rp ->
                 val isFound = rp.pin.id.lowercase() in foundSet
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MapPointColors.SurfaceDark.copy(alpha = 0.96f),
                     border = BorderStroke(1.dp, MapPointColors.BorderStrong),
                     shadowElevation = 12.dp
@@ -692,22 +995,20 @@ fun InteractiveMapScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MapPointColors.SurfaceElevated)
-                                    .border(1.dp, MapPointColors.BorderStrong, RoundedCornerShape(8.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BlipLegendIcon(iconKey = rp.iconKey, tint = rp.color, size = 20.dp)
-                            }
+                            SpriteOrBlipIcon(
+                                atlasBitmap = atlasBitmap,
+                                spriteCol = rp.spriteCol,
+                                spriteRow = rp.spriteRow,
+                                iconKey = rp.iconKey,
+                                color = rp.color,
+                                sizeDp = 28
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = rp.pin.title,
@@ -722,7 +1023,7 @@ fun InteractiveMapScreen(
                                     color = MapPointColors.InkSecondary
                                 )
                             }
-                            IconButton(onClick = { inspectedPin = null }, modifier = Modifier.size(26.dp)) {
+                            IconButton(onClick = { inspectedPin = null }, modifier = Modifier.size(28.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MapPointColors.InkSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -736,16 +1037,16 @@ fun InteractiveMapScreen(
                         Button(
                             onClick = { onUpdateFilter { it.setMarkerFound(rp.pin.id, !isFound) } },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(9.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isFound) MapPointColors.SuccessGreen.copy(alpha = 0.18f) else MapPointColors.SurfaceInteractive,
+                                containerColor = if (isFound) MapPointColors.SuccessGreen.copy(alpha = 0.2f) else MapPointColors.SurfaceInteractive,
                                 contentColor = if (isFound) MapPointColors.SuccessGreen else MapPointColors.InkPrimary
                             ),
                             border = BorderStroke(1.dp, if (isFound) MapPointColors.SuccessGreen else MapPointColors.BorderStrong)
                         ) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isFound) "Marked as Found" else "Mark as Found", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(7.dp))
+                            Text(if (isFound) "Found (Saved)" else "Mark as Found", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -763,26 +1064,25 @@ fun InteractiveMapScreen(
                 .padding(bottom = 10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(9.dp),
-                color = MapPointColors.SurfaceDark.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(10.dp),
+                color = MapPointColors.SurfaceDark.copy(alpha = 0.92f),
                 border = BorderStroke(1.dp, MapPointColors.BorderStrong)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ControllerHintPill("LS", "Pan")
-                    ControllerHintPill("LB/RB", "Zoom")
+                    ControllerHintPill("RT/LT", "Zoom")
                     ControllerHintPill("A", if (snappedPin != null) "Found" else "Select", MapPointColors.AmberAccent)
                     ControllerHintPill("X", "Filters", MapPointColors.AmberAccent)
-                    ControllerHintPill("START", "Progress")
                     ControllerHintPill("B", "Hub")
                 }
             }
         }
 
-        // Dimmed scrim for either pull-out panel
+        // Dimmed backdrop scrim when either Pull-Out Panel is open
         AnimatedVisibility(
             visible = showLeftFilters || showRightProgress,
             enter = fadeIn(tween(180)),
@@ -791,7 +1091,7 @@ fun InteractiveMapScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x80000000))
+                    .background(Color(0x70000000))
                     .clickable {
                         showLeftFilters = false
                         showRightProgress = false
@@ -799,20 +1099,24 @@ fun InteractiveMapScreen(
             )
         }
 
-        // 1:1 NATIVE MAPGENIE LEFT PULL-OUT FILTER SIDEBAR
+        // 1:1 Native MapGenie LEFT Pull-Out Filter Sidebar (authentic plum theme on GTA VI, zero ads/socials!)
+        val sidebarBg = (game.sidebarTint ?: MapPointColors.SurfaceDark).copy(alpha = 0.96f)
+        val pillBg = if (game.sidebarTint != null) Color.White.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated
+        val groupLabelColor = if (game.sidebarTint != null) Color(0xFFF6C690) else MapPointColors.AmberAccent
+
         AnimatedVisibility(
             visible = showLeftFilters,
-            enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(220, easing = DrawerEase)),
-            exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(180, easing = DrawerEase)),
+            enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(240, easing = DrawerEase)) + fadeIn(tween(160)),
+            exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(190, easing = DrawerEase)) + fadeOut(tween(130)),
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             Surface(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(0.84f),
-                color = MapPointColors.SurfaceDark,
-                border = BorderStroke(1.dp, MapPointColors.BorderSubtle),
-                shadowElevation = 16.dp
+                color = sidebarBg,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                shadowElevation = 18.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -820,9 +1124,9 @@ fun InteractiveMapScreen(
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .windowInsetsPadding(WindowInsets.navigationBars)
                 ) {
-                    // Header with Game Logo + Search + Progress
+                    // MapGenie-style Logo Header + Show All / Hide All Pills + Search Pill
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -839,21 +1143,69 @@ fun InteractiveMapScreen(
                                     contentDescription = game.title,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
-                                        .height(26.dp)
-                                        .width(86.dp)
+                                        .height(30.dp)
+                                        .width(96.dp)
                                 )
                                 Text(
                                     text = game.regionName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MapPointColors.InkSecondary
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = { showLeftFilters = false }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MapPointColors.InkSecondary)
+                            IconButton(onClick = { showLeftFilters = false }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.85f))
                             }
                         }
 
-                        var localSearch by remember { mutableStateOf(filterState.searchQuery) }
+                        // MapGenie pill Show All | Hide All buttons
+                        val allShown = !filterState.isHideAllBase && filterState.disabledItems.isEmpty()
+                        val allHidden = filterState.isHideAllBase && filterState.enabledItems.isEmpty()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = { onUpdateFilter { it.showAll() } },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (allShown) Color.White else pillBg
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Show All",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (allShown) Color(0xFF1F1420) else Color.White
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { onUpdateFilter { it.hideAll() } },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (allHidden) Color.White else pillBg
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Hide All",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (allHidden) Color(0xFF1F1420) else Color.White
+                                    )
+                                }
+                            }
+                        }
+
+                        // Rounded Search... pill
+                        var localSearch by remember(filterState.searchQuery) { mutableStateOf(filterState.searchQuery) }
                         OutlinedTextField(
                             value = localSearch,
                             onValueChange = { v ->
@@ -861,139 +1213,111 @@ fun InteractiveMapScreen(
                                 onUpdateFilter { it.copy(searchQuery = v) }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search categories or pins…") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MapPointColors.InkMuted) },
+                            placeholder = { Text("Search...", color = Color.White.copy(alpha = 0.6f)) },
+                            trailingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.8f)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(22.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MapPointColors.BorderStrong,
-                                unfocusedBorderColor = MapPointColors.BorderSubtle,
-                                focusedContainerColor = MapPointColors.Obsidian,
-                                unfocusedContainerColor = MapPointColors.Obsidian
+                                focusedBorderColor = Color.White.copy(alpha = 0.4f),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                                focusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                                unfocusedContainerColor = Color.Black.copy(alpha = 0.20f),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
                             )
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Progress + Hide Found strip
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Found: $foundCount / ${allResolvedPins.size}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.clickable { onUpdateFilter { it.copy(hideFound = !it.hideFound) } }
                             ) {
-                                Text("Progress", style = MaterialTheme.typography.labelMedium, color = MapPointColors.InkSecondary)
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = if (filterState.hideFound) MapPointColors.SuccessGreen else Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(14.dp)
+                                )
                                 Text(
-                                    text = "$foundCount / ${allResolvedPins.size} (${(progressFraction * 100).roundToInt()}%)",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "Hide Found",
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MapPointColors.InkPrimary
+                                    color = if (filterState.hideFound) MapPointColors.SuccessGreen else Color.White.copy(alpha = 0.8f)
                                 )
                             }
-                            LinearProgressIndicator(
-                                progress = { progressFraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(CircleShape),
-                                color = MapPointColors.SuccessGreen,
-                                trackColor = MapPointColors.Obsidian
-                            )
                         }
                     }
 
-                    // Exact MapGenie SHOW ALL | HIDE ALL + Hide Found strip
-                    HorizontalDivider(color = MapPointColors.BorderSubtle)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF0E1014))
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val allShown = !filterState.isHideAllBase && filterState.disabledItems.isEmpty()
-                            val allHidden = filterState.isHideAllBase && filterState.enabledItems.isEmpty()
-                            Text(
-                                text = "SHOW ALL",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp,
-                                color = if (allShown) MapPointColors.AmberAccent else MapPointColors.InkSecondary,
-                                modifier = Modifier.clickable { onUpdateFilter { it.showAll() } }
-                            )
-                            Text("|", color = MapPointColors.BorderStrong, fontSize = 12.sp)
-                            Text(
-                                text = "HIDE ALL",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp,
-                                color = if (allHidden) MapPointColors.AmberAccent else MapPointColors.InkSecondary,
-                                modifier = Modifier.clickable { onUpdateFilter { it.hideAll() } }
-                            )
-                        }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.clickable { onUpdateFilter { it.copy(hideFound = !it.hideFound) } }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.InkSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Hide Found",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (filterState.hideFound) MapPointColors.SuccessGreen else MapPointColors.InkSecondary
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MapPointColors.BorderSubtle)
-
-                    // Flat, zero-border scannable MapGenie category list with 1:1 custom vector blips
+                    // Category List using LITERAL MapGenie atlas_gta6.png icons next to every name!
                     LazyColumn(
                         state = filterListState,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 6.dp)
+                        contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
-                        itemsIndexed(filterRows, key = { _, row -> row.stableKey }) { index, entry ->
+                        itemsIndexed(filterRows, key = { _, e -> e.stableKey }) { index, entry ->
                             val isCursor = isControllerActive && index == filterCursorIndex
                             when (entry) {
+                                is FilterRowEntry.SectionTitle -> {
+                                    Text(
+                                        text = "—  ${entry.title}",
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White
+                                    )
+                                }
+
                                 is FilterRowEntry.GroupHeader -> {
                                     val isActive = entry.visibleCount > 0
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(if (isCursor) MapPointColors.SurfaceInteractive else Color.Transparent)
+                                            .background(if (isCursor) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                                             .clickable {
                                                 filterCursorIndex = index
                                                 onUpdateFilter { it.toggleGroup(entry.itemLabels) }
                                             }
-                                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                                            .padding(horizontal = 16.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
                                             Icon(
                                                 imageVector = if (isActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                                 contentDescription = null,
-                                                tint = if (isCursor) MapPointColors.AmberAccent else if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted,
+                                                tint = if (isActive) groupLabelColor else Color.White.copy(alpha = 0.4f),
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = entry.groupName.uppercase(),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                letterSpacing = 1.sp,
-                                                color = if (isCursor) MapPointColors.InkPrimary else if (isActive) MapPointColors.InkSecondary else MapPointColors.InkMuted
+                                                letterSpacing = 0.9.sp,
+                                                color = if (isActive) groupLabelColor else Color.White.copy(alpha = 0.45f)
                                             )
                                         }
                                         Text(
                                             text = "${entry.visibleCount}/${entry.itemLabels.size}",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MapPointColors.InkMuted
+                                            color = Color.White.copy(alpha = 0.65f)
                                         )
                                     }
                                 }
@@ -1004,30 +1328,34 @@ fun InteractiveMapScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(if (isCursor) MapPointColors.SurfaceInteractive else Color.Transparent)
+                                            .background(if (isCursor) Color.White.copy(alpha = 0.18f) else Color.Transparent)
                                             .clickable {
                                                 filterCursorIndex = index
                                                 onUpdateFilter { it.toggleItem(preset.label) }
                                             }
-                                            .padding(start = 20.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                                            .padding(start = 18.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            BlipLegendIcon(
+                                            SpriteOrBlipIcon(
+                                                atlasBitmap = atlasBitmap,
+                                                spriteCol = preset.spriteCol,
+                                                spriteRow = preset.spriteRow,
                                                 iconKey = preset.iconKey,
-                                                tint = preset.color,
-                                                size = 18.dp,
+                                                color = preset.color,
+                                                sizeDp = 19,
                                                 alpha = if (isVisible) 1f else 0.35f
                                             )
                                             Text(
-                                                text = preset.label,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = if (isVisible) MapPointColors.InkPrimary else MapPointColors.InkMuted,
+                                                text = preset.label.uppercase(),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isVisible) Color.White else Color.White.copy(alpha = 0.42f),
                                                 textDecoration = if (isVisible) TextDecoration.None else TextDecoration.LineThrough,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1041,22 +1369,23 @@ fun InteractiveMapScreen(
                                             if (entry.totalPins > 0) {
                                                 Text(
                                                     text = if (entry.foundPins > 0) "${entry.foundPins}/${entry.totalPins}" else "${entry.totalPins}",
-                                                    fontSize = 11.sp,
-                                                    color = MapPointColors.InkMuted
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White.copy(alpha = if (isVisible) 0.9f else 0.4f)
                                                 )
                                             }
                                             Surface(
                                                 onClick = { onUpdateFilter { it.soloItem(preset.label) } },
                                                 shape = RoundedCornerShape(5.dp),
-                                                color = MapPointColors.SurfaceElevated,
-                                                border = BorderStroke(1.dp, MapPointColors.BorderStrong)
+                                                color = Color.Black.copy(alpha = 0.28f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                                             ) {
                                                 Text(
                                                     text = "Only",
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MapPointColors.InkPrimary
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
                                                 )
                                             }
                                         }
@@ -1067,15 +1396,15 @@ fun InteractiveMapScreen(
                     }
 
                     if (isControllerActive) {
-                        HorizontalDivider(color = MapPointColors.BorderSubtle)
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFF0E1014))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .background(Color.Black.copy(alpha = 0.25f))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            ControllerHintPill("A", "Toggle", MapPointColors.AmberAccent)
+                            ControllerHintPill("A", "Toggle", Color.White)
                             ControllerHintPill("Y", "Only")
                             ControllerHintPill("LB", "All")
                             ControllerHintPill("RB", "None")
@@ -1085,20 +1414,20 @@ fun InteractiveMapScreen(
             }
         }
 
-        // RIGHT PULL-OUT PROGRESS & QUICK-JUMP PANEL (1:1 Native MapGenie Features Panel)
+        // Right Pull-Out Progress & Jump-To Panel (no Login/Register!)
         AnimatedVisibility(
             visible = showRightProgress,
-            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(220, easing = DrawerEase)),
-            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(180, easing = DrawerEase)),
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(240, easing = DrawerEase)) + fadeIn(tween(160)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(190, easing = DrawerEase)) + fadeOut(tween(130)),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             Surface(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.78f),
-                color = MapPointColors.SurfaceDark,
-                border = BorderStroke(1.dp, MapPointColors.BorderSubtle),
-                shadowElevation = 16.dp
+                    .fillMaxWidth(0.80f),
+                color = sidebarBg,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                shadowElevation = 18.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -1114,63 +1443,113 @@ fun InteractiveMapScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Progress & Jump", style = MaterialTheme.typography.titleLarge, color = MapPointColors.InkPrimary)
-                            Text("Tap any category to jump to next unfound pin", style = MaterialTheme.typography.labelMedium, color = MapPointColors.InkMuted)
+                            Text("Progress & Locations", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                            Text("Tap any location to jump directly to it", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.65f))
                         }
-                        IconButton(onClick = { showRightProgress = false }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MapPointColors.InkSecondary)
+                        IconButton(onClick = { showRightProgress = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                         }
                     }
 
-                    HorizontalDivider(color = MapPointColors.BorderSubtle)
+                    LinearProgressIndicator(
+                        progress = { progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = MapPointColors.SuccessGreen,
+                        trackColor = Color.Black.copy(alpha = 0.3f)
+                    )
 
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val pinsByCat = allResolvedPins.groupBy { it.pin.categoryLabel.lowercase() }
-                        val activeCats = game.categories.filter { pinsByCat[it.label.lowercase()]?.isNotEmpty() == true }
-                        itemsIndexed(activeCats, key = { _, c -> c.id }) { _, cat ->
-                            val list = pinsByCat[cat.label.lowercase()].orEmpty()
-                            val found = list.count { it.pin.id.lowercase() in foundSet }
-                            val frac = if (list.isNotEmpty()) found.toFloat() / list.size else 0f
-                            val nextUnfound = list.firstOrNull { it.pin.id.lowercase() !in foundSet } ?: list.first()
-
+                        itemsIndexed(visiblePins, key = { _, rp -> rp.pin.id }) { _, rp ->
+                            val isFound = rp.pin.id.lowercase() in foundSet
                             Surface(
-                                onClick = { jumpToPin(nextUnfound) },
+                                onClick = { jumpToPin(rp) },
                                 shape = RoundedCornerShape(9.dp),
-                                color = MapPointColors.Obsidian,
-                                border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
+                                color = Color.Black.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(11.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            BlipLegendIcon(iconKey = cat.iconKey, tint = cat.color, size = 16.dp)
-                                            Text(cat.label, style = MaterialTheme.typography.bodyLarge, color = MapPointColors.InkPrimary)
-                                        }
-                                        Text("$found / ${list.size}", style = MaterialTheme.typography.labelMedium, color = MapPointColors.InkSecondary)
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { frac },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(3.dp)
-                                            .clip(CircleShape),
-                                        color = if (found == list.size) MapPointColors.SuccessGreen else cat.color,
-                                        trackColor = MapPointColors.SurfaceElevated
+                                    SpriteOrBlipIcon(
+                                        atlasBitmap = atlasBitmap,
+                                        spriteCol = rp.spriteCol,
+                                        spriteRow = rp.spriteRow,
+                                        iconKey = rp.iconKey,
+                                        color = rp.color,
+                                        sizeDp = 22,
+                                        alpha = if (isFound) 0.45f else 1f
                                     )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = rp.pin.title,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isFound) Color.White.copy(alpha = 0.5f) else Color.White,
+                                            textDecoration = if (isFound) TextDecoration.LineThrough else TextDecoration.None,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${rp.pin.categoryLabel} · ${rp.pin.region}",
+                                            fontSize = 11.sp,
+                                            color = Color.White.copy(alpha = 0.6f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (isFound) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MapPointColors.SuccessGreen, modifier = Modifier.size(16.dp))
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpriteOrBlipIcon(
+    atlasBitmap: ImageBitmap?,
+    spriteCol: Int,
+    spriteRow: Int,
+    iconKey: String,
+    color: Color,
+    sizeDp: Int,
+    alpha: Float = 1f
+) {
+    Canvas(modifier = Modifier.size(sizeDp.dp)) {
+        if (atlasBitmap != null && spriteCol >= 0 && spriteRow >= 0) {
+            drawImage(
+                image = atlasBitmap,
+                srcOffset = IntOffset(spriteCol * ATLAS_CELL_PX, spriteRow * ATLAS_CELL_PX),
+                srcSize = IntSize(ATLAS_CELL_PX, ATLAS_CELL_PX),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                alpha = alpha,
+                filterQuality = FilterQuality.Medium
+            )
+        } else {
+            with(GameBlipRenderer) {
+                drawMapBlip(
+                    iconKey = iconKey,
+                    tint = color,
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    radius = size.minDimension / 2.2f,
+                    isFound = alpha < 0.8f,
+                    isSelected = false
+                )
             }
         }
     }
@@ -1185,11 +1564,16 @@ private fun MapControlButton(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(9.dp),
-        color = MapPointColors.SurfaceDark.copy(alpha = 0.94f),
+        color = MapPointColors.SurfaceDark.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, MapPointColors.BorderStrong)
     ) {
-        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = MapPointColors.InkPrimary, modifier = Modifier.size(18.dp))
+        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MapPointColors.InkPrimary,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }

@@ -147,8 +147,20 @@ fun HomeHubScreen(
     LaunchedEffect(selectedIndex, isControllerActive) {
         if (isControllerActive && orderedGames.isNotEmpty()) {
             // Item 0 = Hero, Item 1 = Controls, Item 2+ = Game Cards
-            val targetGridItem = if (selectedIndex < gridColumns) 0 else selectedIndex + 2
-            gridState.animateScrollToItem(targetGridItem)
+            if (selectedIndex < gridColumns) {
+                gridState.animateScrollToItem(0)
+            } else {
+                val itemIdx = selectedIndex + 2
+                val visible = gridState.layoutInfo.visibleItemsInfo
+                val alreadyVisible = visible.any {
+                    it.index == itemIdx &&
+                        it.offset.y >= 0 &&
+                        it.offset.y + it.size.height <= gridState.layoutInfo.viewportEndOffset
+                }
+                if (!alreadyVisible) {
+                    gridState.animateScrollToItem((itemIdx - gridColumns).coerceAtLeast(1))
+                }
+            }
         }
     }
 

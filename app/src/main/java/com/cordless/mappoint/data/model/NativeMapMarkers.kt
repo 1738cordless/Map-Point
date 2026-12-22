@@ -26,48 +26,72 @@ object NativeMapMarkers {
         else -> emptyList()
     }
 
+    // Coordinates calibrated directly to the genuine 4x4 z=11 MapGenie Leonida map (map_preview_gta6.jpg)
     private val gta6Pins = listOf(
-        // Collectible Cards (Gold)
-        NativeMapPin("g-card-1", "Collectible Card #01 — Vice Pier", "Collectible Cards", "Vice Beach", "Tucked under the lifeguard tower stairs along the boardwalk.", 0.80f, 0.52f),
-        NativeMapPin("g-card-2", "Collectible Card #07 — Starfish Villa", "Collectible Cards", "Starfish Island", "Resting on the marble patio table beside the infinity pool.", 0.67f, 0.56f),
-        NativeMapPin("g-card-3", "Collectible Card #14 — Gellhorn Docks", "Collectible Cards", "Port Gellhorn", "Inside the open rusted shipping container on Pier 4.", 0.28f, 0.61f),
-        NativeMapPin("g-card-4", "Collectible Card #22 — Keys Marina", "Collectible Cards", "Leonida Keys", "Behind the bait shop counter near the fuel jetty.", 0.63f, 0.84f),
-        NativeMapPin("g-card-5", "Collectible Card #31 — Kelly Overlook", "Collectible Cards", "Kelly County", "On the wooden picnic bench overlooking the highway.", 0.48f, 0.22f),
-        // Standout & Special Vehicles (Gold Cars)
-        NativeMapPin("g-car-1", "Gold Cheetah Classic", "Standout Vehicles", "Ocean Beach", "Parked behind the neon hotel valet lot.", 0.83f, 0.60f),
-        NativeMapPin("g-car-2", "Custom Vice Banshee", "Standout Vehicles", "Downtown Vice City", "Spawns on the top deck of the central parking garage.", 0.71f, 0.47f),
-        NativeMapPin("g-car-3", "Swamp Runner 4x4", "Standout Vehicles", "Grassrivers", "Hidden beside the airboat repair shed.", 0.41f, 0.44f),
-        NativeMapPin("g-randy-1", "Randy Custom Lowrider", "Randy Vehicles", "Little Cuba", "Spawns after dusk outside the corner hydraulics shop.", 0.58f, 0.59f),
-        NativeMapPin("g-moses-1", "Moses Armored Muscle", "Moses Vehicles", "Port Gellhorn", "Parked inside the fenced salvage yard.", 0.25f, 0.53f),
-        NativeMapPin("g-wyman-1", "Wyman's Untowable Flatbed", "Wyman's Untowables", "Kelly County", "Beside the north interstate weigh station.", 0.51f, 0.27f),
-        NativeMapPin("g-mod-1", "Leonida Customs Mod Shop", "Mod Shops & Garages", "Downtown Vice City", "Full performance tuning, armor, and custom respray.", 0.60f, 0.48f),
-        // Weapons
-        NativeMapPin("g-weap-1", "Gold-Plated Vice SMG", "Unique Weapon Variants", "Vice Beach Motel", "Locked briefcase in Room 204 overlooking the pool.", 0.78f, 0.44f),
-        NativeMapPin("g-weap-2", "Swamp Sawed-Off Shotgun", "Unique Weapon Variants", "Grassrivers", "Stashed beneath the sunken wooden dock.", 0.37f, 0.49f),
-        NativeMapPin("g-ammu-1", "Vice City Ammu-Nation", "Ammu-Nations", "Downtown Vice City", "Full rifle, SMG, tactical armor, and shooting range.", 0.69f, 0.53f),
-        NativeMapPin("g-ammu-2", "Port Gellhorn Ammu-Nation", "Ammu-Nations", "Port Gellhorn", "Strip-mall gun store with heavy ammo stock.", 0.31f, 0.57f),
-        // Banks & Financial
-        NativeMapPin("g-bank-1", "Vice City Central Bank", "Banks", "Downtown Vice City", "Main financial tower vault on Ocean Blvd. Armored vans patrol nearby.", 0.64f, 0.51f),
-        NativeMapPin("g-bank-2", "Port Gellhorn Credit Bank", "Banks", "Port Gellhorn", "Corner branch across from the pawn strip.", 0.33f, 0.66f),
-        NativeMapPin("g-bank-3", "Leonida Keys Savings Bank", "Banks", "Leonida Keys", "Island branch right off the main causeway bridge.", 0.72f, 0.81f),
-        NativeMapPin("g-bank-4", "Kelly County Regional Bank", "Banks", "Kelly County", "Small-town branch with an accessible rear alley exit.", 0.45f, 0.30f),
-        NativeMapPin("g-atm-1", "Boardwalk Strip ATM", "ATMs", "Vice Beach", "Outside the 24/7 convenience market.", 0.77f, 0.57f),
-        NativeMapPin("g-jewel-1", "Vangelico Vice Showroom", "Jewelry Stores", "Vice Beach", "High-value display cases on the main avenue.", 0.75f, 0.48f),
-        NativeMapPin("g-fence-1", "Gellhorn Pawn & Fence", "Fences & Pawn Shops", "Port Gellhorn", "Sell stolen jewelry, watches, and rare loot.", 0.29f, 0.59f),
-        // Stunt Jumps & Other Collectibles
-        NativeMapPin("g-jump-1", "Causeway Drawbridge Jump", "Stunt Jumps", "Vice Bay", "Hit the raised drawbridge ramp at full speed heading east.", 0.55f, 0.45f),
-        NativeMapPin("g-jump-2", "Airport Hangar Roof Jump", "Stunt Jumps", "Vice International", "Use the luggage ramp to clear the main hangar.", 0.52f, 0.69f),
-        NativeMapPin("g-jump-3", "Gellhorn Overpass Jump", "Stunt Jumps", "Port Gellhorn", "Broken concrete ramp over the canal.", 0.36f, 0.62f),
-        NativeMapPin("g-flam-1", "Cocaine Flamingo #03", "Cocaine Flamingos", "Vice Keys", "Perched on the sandbar dock at low tide.", 0.84f, 0.74f),
-        NativeMapPin("g-mural-1", "1010 Street Mural", "1010 Murals", "Wynwood District", "Full alley wall facing north.", 0.62f, 0.41f),
-        NativeMapPin("g-book-1", "Beachfront Book Swap", "Book Swaps", "Vice Beach", "Painted wooden box beside the palm promenade.", 0.81f, 0.40f),
-        NativeMapPin("g-music-1", "Vice Synthwave Playlist", "Unique Playlists", "Starfish Island", "Inside the beachfront recording studio booth.", 0.63f, 0.56f),
-        // Locations & Activities
-        NativeMapPin("g-safe-1", "Vice Harbor Safehouse", "Safehouses", "Vice Harbor", "4-car garage, wardrobe, and private boat slip.", 0.68f, 0.39f),
-        NativeMapPin("g-bar-1", "Club Malibu Neon", "Bars & Clubs", "Vice Beach", "Nightclub with VIP lounge and side contacts.", 0.79f, 0.65f),
-        NativeMapPin("g-diner-1", "Hank's Waffles Diner", "Diners & Restaurants", "Port Gellhorn", "24-hour roadside diner.", 0.38f, 0.60f),
-        NativeMapPin("g-gas-1", "Route 27 Gas Station", "Gas Stations", "Grassrivers", "Refuel and quick-repair stop.", 0.45f, 0.54f),
-        NativeMapPin("g-ev-1", "Armored Cash Convoy", "Random Events", "North Causeway", "Dynamic highway ambush opportunity.", 0.52f, 0.35f)
+        // Robberies: Banks & Big Banks
+        NativeMapPin("g-bank-1", "Vice City Central Big Bank", "Big Bank", "Downtown Vice City", "Major downtown financial tower vault on Vice Blvd.", 0.67f, 0.51f),
+        NativeMapPin("g-bank-2", "Vice Beach Ocean Big Bank", "Big Bank", "Vice Beach", "Beachfront high-security vault tower.", 0.82f, 0.52f),
+        NativeMapPin("g-bank-3", "Downtown Corner Bank", "Bank", "Downtown Vice City", "Mid-tier branch near the elevated highway.", 0.64f, 0.57f),
+        NativeMapPin("g-bank-4", "Port Gellhorn Credit Bank", "Bank", "Port Gellhorn", "West coast branch along the harbor strip.", 0.31f, 0.53f),
+        NativeMapPin("g-bank-5", "Ambrosia Industrial Bank", "Bank", "Ambrosia", "Branch south of Lake Leonida.", 0.56f, 0.32f),
+        NativeMapPin("g-bank-6", "Leonida Keys Savings Bank", "Bank", "Leonida Keys", "Island branch right off the Keys causeway.", 0.60f, 0.89f),
+        NativeMapPin("g-payday-1", "Port Gellhorn Payday Loans", "Payday Loans", "Port Gellhorn", "Quick-cash storefront near the pawn strip.", 0.29f, 0.49f),
+        NativeMapPin("g-jewel-hi-1", "Vangelico Vice Flagship", "High-End Jewelry Store", "Vice Beach", "Luxury jewelry showroom on Ocean Drive.", 0.83f, 0.55f),
+        NativeMapPin("g-jewel-lo-1", "Little Cuba Jewelry Exchange", "Low-End Jewelry Store", "Vice City West", "Corner storefront with glass display cases.", 0.61f, 0.52f),
+        NativeMapPin("g-pawn-1", "Gellhorn Pawn & Loans", "Pawn Shop", "Port Gellhorn", "Pawn shop across from the industrial docks.", 0.33f, 0.56f),
+        NativeMapPin("g-atm-1", "Vice Beach Boardwalk ATM", "ATM", "Vice Beach", "Outside the beachfront strip arcade.", 0.84f, 0.49f),
+        NativeMapPin("g-atm-tow-1", "Convenience Store Towable ATM", "ATM (Towable)", "Ambrosia", "Exterior freestanding ATM pullable with a truck.", 0.59f, 0.38f),
+        NativeMapPin("g-conv-1", "24/7 Vice Causeway Market", "Convenience Store", "Vice City North", "Open 24 hours along the bay bridge.", 0.72f, 0.45f),
+        NativeMapPin("g-safe-1", "Motel Manager's Wall Safe", "Safe", "Port Gellhorn", "Back office safe behind the reception desk.", 0.30f, 0.33f),
+        // Points of Interest
+        NativeMapPin("g-ammu-1", "Vice City Ammu-Nation", "Ammu-Nation", "Downtown Vice City", "Full rifle, SMG, body armor, and shooting range.", 0.66f, 0.55f),
+        NativeMapPin("g-ammu-2", "Port Gellhorn Ammu-Nation", "Ammu-Nation", "Port Gellhorn", "West coast gun shop and ammo depot.", 0.32f, 0.31f),
+        NativeMapPin("g-gym-1", "Vice Beach Muscle Gym", "Gym", "Vice Beach", "Open-air beachfront weight training gym.", 0.83f, 0.58f),
+        NativeMapPin("g-club-1", "Club Malibu Neon", "Club", "Vice Beach", "Iconic Vice Beach nightclub with VIP deck.", 0.82f, 0.47f),
+        // Vehicles & Standout Vehicles (Gold Cars)
+        NativeMapPin("g-car-1", "Gold Cheetah Classic", "Standout Vehicles", "Vice Beach", "Standout supercar parked behind the hotel valet.", 0.83f, 0.51f),
+        NativeMapPin("g-car-2", "Custom Vice Banshee", "Standout Vehicles", "Starfish Island", "Spawns in the circular driveway on Starfish Island.", 0.77f, 0.50f),
+        NativeMapPin("g-car-3", "Swamp Runner 4x4", "Standout Vehicles", "Grassrivers", "Parked beside the airboat launch in the marsh.", 0.49f, 0.76f),
+        NativeMapPin("g-car-4", "Ambrosia Drag Muscle", "Standout Vehicles", "Ambrosia", "Custom muscle build near the refinery yard.", 0.65f, 0.36f),
+        NativeMapPin("g-rare-1", "Rare Prototype Coupe", "Rare Vehicle", "Vice Harbor", "Spawns along the container terminal pier.", 0.65f, 0.66f),
+        NativeMapPin("g-randy-1", "Randy Custom Lowrider", "Randy Vehicle", "Vice City South", "Spawns after dusk outside the hydraulics garage.", 0.61f, 0.64f),
+        NativeMapPin("g-moses-1", "Moses Armored Muscle", "Moses Vehicle", "Port Gellhorn", "Inside the fenced salvage lot.", 0.27f, 0.25f),
+        NativeMapPin("g-wyman-1", "Wyman's Untowable Flatbed", "Wyman's Untowables", "Mount Kalaga", "Parked beside the northern highway weigh station.", 0.49f, 0.16f),
+        NativeMapPin("g-spray-1", "Vice Pay 'N' Spray", "Pay 'N' Spray", "Downtown Vice City", "Instant heat-clearing paint & bodywork bay.", 0.68f, 0.59f),
+        NativeMapPin("g-mod-1", "Leonida Customs Mod Shop", "Mod Shop", "Vice City North", "Full engine tuning, turbo, and liveries.", 0.70f, 0.43f),
+        NativeMapPin("g-gas-1", "Grassrivers Highway Fuel", "Gas Station", "Grassrivers", "Roadside gas station along the east-west interstate.", 0.46f, 0.50f),
+        NativeMapPin("g-elec-1", "Downtown Fast Charger", "Electric Charger", "Downtown Vice City", "Supercharger bank beside the plaza.", 0.65f, 0.48f),
+        NativeMapPin("g-bus-1", "Vice Terminal Bus Stop", "Bus Stop", "Downtown Vice City", "Central transit hub stop.", 0.63f, 0.53f),
+        NativeMapPin("g-gar-1", "Vice Harbor 6-Car Garage", "Purchasable Garage", "Vice City South", "Buyable storage garage near the docks.", 0.60f, 0.74f),
+        // Food & Drink
+        NativeMapPin("g-bar-1", "Keys Tiki Pier Bar", "Bar", "Leonida Keys", "Waterfront tiki bar overlooking the reef.", 0.63f, 0.85f),
+        NativeMapPin("g-food-1", "Burger Shot Vice", "Fast Food", "Vice City West", "24-hour drive-thru burger joint.", 0.58f, 0.49f),
+        NativeMapPin("g-cafe-1", "Little Cuba Cafecito", "Cafes & Takeout", "Vice City Central", "Street window espresso & Cuban sandwiches.", 0.66f, 0.62f),
+        // Collections: Collectible Cards (Gold), Unique Weapon Variants (Gold), Flamingos, Treasures
+        NativeMapPin("g-card-1", "Vice City Flamingos Card #01", "Collectible Cards", "Vice Beach", "Under the lifeguard tower stairs on the sand.", 0.85f, 0.54f),
+        NativeMapPin("g-card-2", "Vice City Narcos Card #07", "Collectible Cards", "Starfish Island", "Marble patio table beside the infinity pool.", 0.75f, 0.53f),
+        NativeMapPin("g-card-3", "Los Santos Corkers Card #14", "Collectible Cards", "Port Gellhorn", "Inside the open shipping container on Pier 4.", 0.28f, 0.52f),
+        NativeMapPin("g-card-4", "Jack of Hearts Card #22", "Collectible Cards", "Leonida Keys", "Behind the marina bait shop counter.", 0.57f, 0.92f),
+        NativeMapPin("g-card-5", "Nine1Nine Card #31", "Collectible Cards", "Mount Kalaga", "On the wooden scenic overlook bench.", 0.51f, 0.11f),
+        NativeMapPin("g-weap-1", "Gold-Plated Vice SMG", "Unique Weapon Variant", "Vice Beach", "Locked briefcase inside the pastel motel Room 204.", 0.81f, 0.43f),
+        NativeMapPin("g-weap-2", "Swamp Sawed-Off Shotgun", "Unique Weapon Variant", "Grassrivers", "Hidden beneath the sunken wooden airboat dock.", 0.44f, 0.66f),
+        NativeMapPin("g-weap-3", "Key Lento Tactical Carbine", "Unique Weapon Variant", "Key Lento", "Inside the abandoned naval hangar crate.", 0.30f, 0.94f),
+        NativeMapPin("g-flam-1", "Cocaine Flamingo #03", "Cocaine Flamingo", "Vice Keys", "Perched on the outer sandbar jetty.", 0.82f, 0.63f),
+        NativeMapPin("g-meteor-1", "Leonida Basin Meteorite", "Meteorite", "Lake Leonida", "Embedded along the northern lakeshore.", 0.61f, 0.24f),
+        NativeMapPin("g-book-1", "Beachfront Book Swap", "Book Swap", "Vice Beach", "Painted wooden box beside the palm promenade.", 0.77f, 0.36f),
+        NativeMapPin("g-music-1", "Vice Synthwave Playlist", "Unique Playlist", "Vice City East", "Inside the beachfront recording studio.", 0.78f, 0.58f),
+        NativeMapPin("g-mural-1", "1010 Wynwood Mural", "1010 Mural", "Vice City North", "Full brick alley mural facing north.", 0.69f, 0.46f),
+        NativeMapPin("g-treas-1", "Kenton's Sunken Chest", "Kenton's Treasure", "Leonida Keys", "Dive along the coral drop-off near Key Lento.", 0.42f, 0.94f),
+        // Activities: Stunts & Sports
+        NativeMapPin("g-jump-1", "Vice Bay Causeway Stunt Jump", "Stunt Jump", "Vice Bay", "Hit the raised drawbridge ramp heading east.", 0.73f, 0.49f),
+        NativeMapPin("g-jump-2", "Vice Airport Hangar Roof Jump", "Stunt Jump", "Vice International", "Use the baggage ramp to clear the runway hangar.", 0.56f, 0.59f),
+        NativeMapPin("g-jump-3", "Gellhorn Canal Overpass Jump", "Stunt Jump", "Port Gellhorn", "Broken concrete highway ramp over the bay.", 0.34f, 0.46f),
+        NativeMapPin("g-base-1", "Mount Kalaga Peak Base Jump", "Base Jump", "Mount Kalaga", "Parachute launch cliff overlooking northern Leonida.", 0.47f, 0.19f),
+        NativeMapPin("g-knife-1", "Downtown Twin Towers Knife Flight", "Knife Flight", "Downtown Vice City", "Fly sideways between the two glass skyscrapers.", 0.68f, 0.50f),
+        NativeMapPin("g-bridge-1", "Keys Long Span Under the Bridge", "Under the Bridge", "Leonida Keys", "Fly beneath the central concrete arch.", 0.59f, 0.82f),
+        NativeMapPin("g-range-1", "Vice Tactical Shooting Range", "Shooting Range", "Downtown Vice City", "Timed target challenges for weapon perks.", 0.64f, 0.60f),
+        NativeMapPin("g-arcade-1", "Neon Wave Retro Arcade", "Arcade Machine", "Vice Beach", "Playable classic cabinets on the boardwalk.", 0.83f, 0.50f),
+        NativeMapPin("g-golf-1", "Leaf Links Golf Course", "Golf Course", "Vice Bay", "9-hole island championship golf club.", 0.76f, 0.40f)
     )
 
     private val borderlands3Pins = listOf(
