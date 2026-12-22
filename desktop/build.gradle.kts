@@ -43,7 +43,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "Map Point"
-            packageVersion = "1.7.0"
+            packageVersion = "1.7.1"
             description = "Curated Native Interactive Game Map Atlas"
             vendor = "1738cordless"
 

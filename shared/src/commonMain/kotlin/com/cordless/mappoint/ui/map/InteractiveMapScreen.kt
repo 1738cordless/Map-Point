@@ -833,17 +833,21 @@ fun InteractiveMapScreen(
                 val alpha = if (isFound) 0.40f else 1f
 
                 if (atlas != null && rp.spriteX >= 0 && rp.spriteY >= 0 && rp.spriteW > 0 && rp.spriteH > 0) {
-                    val iconPx = ((if (isSelected) 34.dp else 26.dp).toPx()).roundToInt()
-                    val half = iconPx / 2
+                    val iconH = ((if (isSelected) 36.dp else 28.dp).toPx()).roundToInt()
+                    val aspect = (rp.spriteW.toFloat() / rp.spriteH.toFloat()).coerceIn(0.55f, 1.5f)
+                    val iconW = (iconH * aspect).roundToInt().coerceAtLeast(1)
+                    val halfW = iconW / 2
+                    val halfH = iconH / 2
+                    val ringR = maxOf(halfW, halfH) * 1.22f
                     if (isSelected) {
                         drawCircle(
                             color = Color.White.copy(alpha = 0.25f),
-                            radius = half * 1.25f,
+                            radius = ringR,
                             center = Offset(px, py)
                         )
                         drawCircle(
                             color = Color.White,
-                            radius = half * 1.25f,
+                            radius = ringR,
                             center = Offset(px, py),
                             style = Stroke(width = 2.dp.toPx())
                         )
@@ -852,8 +856,8 @@ fun InteractiveMapScreen(
                         image = atlas,
                         srcOffset = IntOffset(rp.spriteX, rp.spriteY),
                         srcSize = IntSize(rp.spriteW, rp.spriteH),
-                        dstOffset = IntOffset(px.roundToInt() - half, py.roundToInt() - half),
-                        dstSize = IntSize(iconPx, iconPx),
+                        dstOffset = IntOffset(px.roundToInt() - halfW, py.roundToInt() - halfH),
+                        dstSize = IntSize(iconW, iconH),
                         alpha = alpha,
                         filterQuality = FilterQuality.High
                     )
@@ -861,7 +865,7 @@ fun InteractiveMapScreen(
                         drawCircle(
                             color = MapPointColors.SuccessGreen,
                             radius = 4.5.dp.toPx(),
-                            center = Offset(px + half * 0.65f, py + half * 0.65f)
+                            center = Offset(px + halfW * 0.65f, py + halfH * 0.65f)
                         )
                     }
                 } else {
@@ -905,39 +909,41 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Top Floating Native HUD
+        // Compact Floating Top-Left HUD Island (open map breathes cleanly in the center — zero stretched bar!)
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
+                .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = MapPointColors.SurfaceDark.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, MapPointColors.BorderStrong)
+                .padding(start = 12.dp, top = 10.dp)
+                .widthIn(max = 420.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MapPointColors.SurfaceDark.copy(alpha = 0.90f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            shadowElevation = 10.dp
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back to Hub",
-                        tint = MapPointColors.InkPrimary
+                        tint = MapPointColors.InkPrimary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 Surface(
                     onClick = {
                         showRightProgress = false
+                        showMapSwitcher = false
                         inspectedPin = null
                         showLeftFilters = !showLeftFilters
                     },
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (showLeftFilters) MapPointColors.AmberAccent else MapPointColors.InkPrimary
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (showLeftFilters) MapPointColors.AmberAccent else Color.White.copy(alpha = 0.94f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -948,7 +954,7 @@ fun InteractiveMapScreen(
                             imageVector = Icons.Rounded.FilterList,
                             contentDescription = "Filters",
                             tint = MapPointColors.Obsidian,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "Filters",
@@ -959,34 +965,60 @@ fun InteractiveMapScreen(
                     }
                 }
 
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(Color.White.copy(alpha = 0.12f))
+                )
+
                 Image(
                     painter = rememberAppPainter(game.logoRes),
                     contentDescription = game.title,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .height(22.dp)
-                        .width(74.dp)
+                        .height(20.dp)
+                        .widthIn(max = 68.dp)
                 )
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column {
                     Text(
                         text = activeRegionDisplayName,
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
                         color = MapPointColors.InkPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     val summary = filterState.summaryLabel() ?: "All markers"
                     Text(
-                        text = "$summary · $foundCount/${allResolvedPins.size} found",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "$summary · $foundCount/${allResolvedPins.size}",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
                         color = if (filterState.hasActiveFilter) MapPointColors.AmberAccent else MapPointColors.InkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
 
-                // Multi-Map / Planet Switcher pill (e.g. Borderlands 3: Pandora, Promethea, Athenas, Eden-6, Nekrotafeyo)
+        // Compact Floating Top-Right Action Island (Map Switcher, VI Cheats, Progress)
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(end = 12.dp, top = 10.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MapPointColors.SurfaceDark.copy(alpha = 0.90f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            shadowElevation = 10.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (game.subRegions.size > 1) {
                     Surface(
                         onClick = {
@@ -995,7 +1027,7 @@ fun InteractiveMapScreen(
                             inspectedPin = null
                             showMapSwitcher = !showMapSwitcher
                         },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(9.dp),
                         color = if (showMapSwitcher) game.accentColor else MapPointColors.SurfaceElevated,
                         border = BorderStroke(
                             1.dp,
@@ -1073,12 +1105,13 @@ fun InteractiveMapScreen(
                         inspectedPin = null
                         showRightProgress = !showRightProgress
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.BarChart,
                         contentDescription = "Progress & Features",
-                        tint = if (showRightProgress) MapPointColors.AmberAccent else MapPointColors.InkPrimary
+                        tint = if (showRightProgress) MapPointColors.AmberAccent else MapPointColors.InkPrimary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -2142,12 +2175,17 @@ private fun SpriteOrBlipIcon(
 ) {
     Canvas(modifier = Modifier.size(sizeDp.dp)) {
         if (atlasBitmap != null && spriteX >= 0 && spriteY >= 0 && spriteW > 0 && spriteH > 0) {
+            val scale = minOf(size.width / spriteW.toFloat(), size.height / spriteH.toFloat())
+            val dstW = (spriteW * scale).roundToInt().coerceAtLeast(1)
+            val dstH = (spriteH * scale).roundToInt().coerceAtLeast(1)
+            val offX = ((size.width - dstW) / 2f).roundToInt()
+            val offY = ((size.height - dstH) / 2f).roundToInt()
             drawImage(
                 image = atlasBitmap,
                 srcOffset = IntOffset(spriteX, spriteY),
                 srcSize = IntSize(spriteW, spriteH),
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                dstOffset = IntOffset(offX, offY),
+                dstSize = IntSize(dstW, dstH),
                 alpha = alpha,
                 filterQuality = FilterQuality.High
             )

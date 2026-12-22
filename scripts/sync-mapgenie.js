@@ -152,12 +152,31 @@ for (const m of MAPS) {
   for (const r of (locData.regions || [])) regionsById[r.id] = r.title || r.name || mapData.map.title || 'World';
 
   function getSpriteRect(catId, iconName) {
-    if (!iconManifest || !iconManifest.glyphs) return null;
+    if (!iconManifest) return null;
     const catEntry = iconManifest.categories && iconManifest.categories[String(catId)];
+
+    // Prefer the genuine colored map marker sprite (e.g. purple/green/blue pins on BL3, Sunset Overdrive, Mortal Shell 2)
+    // when available, or native full-color '.a' glyph (GTA VI / MCD2 / Gotham Knights).
+    const markerKey = catEntry && catEntry.marker;
+    const markerRect = markerKey && iconManifest.markers && iconManifest.markers[markerKey];
+
     let glyphKey = catEntry && catEntry.glyph;
     if (!glyphKey && iconManifest.icons && iconName) glyphKey = iconManifest.icons[iconName];
-    const g = glyphKey && iconManifest.glyphs[glyphKey];
-    if (g && g.w > 0 && g.h > 0) return { sx: g.x, sy: g.y, sw: g.w, sh: g.h };
+    const glyphRect = glyphKey && iconManifest.glyphs && iconManifest.glyphs[glyphKey];
+
+    const isFullColorGlyph = glyphKey && glyphKey.endsWith('.a') && glyphRect && glyphRect.w > 0 && glyphRect.h > 0;
+    if (markerRect && markerRect.w > 0 && markerRect.h > 0 && !isFullColorGlyph) {
+      return { sx: markerRect.x, sy: markerRect.y, sw: markerRect.w, sh: markerRect.h };
+    }
+    if (isFullColorGlyph) {
+      return { sx: glyphRect.x, sy: glyphRect.y, sw: glyphRect.w, sh: glyphRect.h };
+    }
+    if (markerRect && markerRect.w > 0 && markerRect.h > 0) {
+      return { sx: markerRect.x, sy: markerRect.y, sw: markerRect.w, sh: markerRect.h };
+    }
+    if (glyphRect && glyphRect.w > 0 && glyphRect.h > 0) {
+      return { sx: glyphRect.x, sy: glyphRect.y, sw: glyphRect.w, sh: glyphRect.h };
+    }
     return null;
   }
 
