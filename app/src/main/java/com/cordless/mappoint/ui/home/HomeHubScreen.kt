@@ -521,51 +521,37 @@ private fun SpotlightHeroBanner(
     onOpenFilters: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val kenBurns = rememberInfiniteTransition(label = "heroKenBurns")
-    val artScale by kenBurns.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.055f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "heroArtScale"
-    )
-
     val borderAccent by animateColorAsState(
-        targetValue = game.accentColor.copy(alpha = 0.55f),
-        animationSpec = tween(420),
+        targetValue = MapPointColors.BorderStrong,
+        animationSpec = tween(220),
         label = "heroBorder"
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(256.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, borderAccent, RoundedCornerShape(20.dp))
+            .height(252.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, borderAccent, RoundedCornerShape(16.dp))
             .clickable(onClick = onLaunchMap)
     ) {
         AnimatedContent(
             targetState = game,
             transitionSpec = {
-                (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
-                    scaleIn(initialScale = 1.04f, animationSpec = tween(450, easing = FastOutSlowInEasing)))
-                    .togetherWith(fadeOut(tween(260)))
+                fadeIn(tween(240, easing = FastOutSlowInEasing))
+                    .togetherWith(fadeOut(tween(180, easing = FastOutSlowInEasing)))
             },
             label = "heroCrossfade"
         ) { targetGame ->
             val savedSummary = if (targetGame.id == game.id) filterState?.summaryLabel() else null
 
             Box(modifier = Modifier.fillMaxSize()) {
-                // Full-bleed Key Art with subtle living motion
+                // Full-bleed Key Art (crisp, zero dizzying Ken Burns zoom)
                 Image(
                     painter = painterResource(id = targetGame.keyArtRes),
                     contentDescription = targetGame.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scale(artScale)
+                    modifier = Modifier.fillMaxSize()
                 )
 
                 // Cinematic dark gradient scrims
@@ -734,47 +720,21 @@ private fun GameAtlasCard(
     onClick: () -> Unit,
     onFilterClick: () -> Unit
 ) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(index * 55L)
-        entered = true
-    }
-
-    val entranceAlpha by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(360, easing = FastOutSlowInEasing),
-        label = "cardAlpha"
-    )
-    val entranceOffsetY by animateFloatAsState(
-        targetValue = if (entered) 0f else 28f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "cardOffsetY"
-    )
-
     var isFocused by remember { mutableStateOf(false) }
+    val active = isFocused || isSpotlighted
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.035f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (active) 1.02f else 1f,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "cardScale"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isFocused) 2.5.dp else 1.dp,
-        animationSpec = tween(220),
+        targetValue = if (active) 2.dp else 1.dp,
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
         label = "cardBorder"
     )
     val borderColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> game.accentColor
-            isSpotlighted -> game.accentColor.copy(alpha = 0.55f)
-            else -> MapPointColors.BorderSubtle
-        },
-        animationSpec = tween(250),
+        targetValue = if (active) MapPointColors.InkPrimary else MapPointColors.BorderSubtle,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "cardBorderColor"
     )
 
@@ -785,13 +745,11 @@ private fun GameAtlasCard(
             .fillMaxWidth()
             .aspectRatio(16f / 9.2f)
             .graphicsLayer {
-                alpha = entranceAlpha
-                translationY = entranceOffsetY
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(16.dp))
-            .border(borderWidth, borderColor, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
             .onFocusChanged { state ->
                 isFocused = state.isFocused
                 if (state.isFocused) onFocused()

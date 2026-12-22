@@ -63,7 +63,8 @@ sealed interface UpdateUiState {
         val release: AppReleaseInfo,
         val downloadedBytes: Long,
         val totalBytes: Long,
-        val progress: Float
+        val progress: Float,
+        val speedBytesPerSec: Long = 0L
     ) : UpdateUiState
     data class ReadyToInstall(val release: AppReleaseInfo, val apkFile: File) : UpdateUiState
     data class Error(val message: String) : UpdateUiState
@@ -75,7 +76,7 @@ class AppUpdater(private val context: Context) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -97,52 +98,65 @@ class AppUpdater(private val context: Context) {
         }
 
         withContext(Dispatchers.IO) {
-            val apiUrl = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
+            // Use /releases?per_page=5 instead of /releases/latest to avoid GitHub's 404 edge-cache lag
+            val apiUrl = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases?per_page=5"
             val request = Request.Builder()
                 .url(apiUrl)
                 .header("Accept", "application/vnd.github+json")
+                .header("Cache-Control", "no-cache")
                 .header("User-Agent", "MapPoint-Android/${BuildConfig.VERSION_NAME}")
                 .build()
 
             runCatching {
                 client.newCall(request).execute().use { response ->
-                    if (response.code == 404) {
-                        // Repository has no published GitHub releases yet
-                        if (!silent) {
-                            _state.value = UpdateUiState.UpToDate(currentVersion)
-                        }
-                        return@withContext
-                    }
                     if (!response.isSuccessful) {
                         if (!silent) {
-                            _state.value = UpdateUiState.Error(
-                                "GitHub returned HTTP ${response.code}. Try again shortly."
-                            )
+                            _state.value = UpdateUiState.Error("GitHub returned HTTP ${response.code}.")
                         }
                         return@withContext
                     }
 
                     val bodyStr = response.body?.string().orEmpty()
-                    val dto = json.decodeFromString<GitHubReleaseDto>(bodyStr)
-                    val remoteVersion = normalizeVersion(dto.tagName.ifBlank { dto.name })
-                    val apkAsset = dto.assets.firstOrNull { asset ->
-                        asset.name.endsWith(".apk", ignoreCase = true)
+                    val releases = json.decodeFromString<List<GitHubReleaseDto>>(bodyStr)
+                        .filter { !it.draft }
+
+                    val best = releases.firstOrNull { dto ->
+                        dto.assets.any { it.name.endsWith(".apk", ignoreCase = true) }
+                    } ?: releases.firstOrNull()
+
+                    if (best == null) {
+                        if (!silent) _state.value = UpdateUiState.UpToDate(currentVersion)
+                        return@withContext
                     }
+
+                    val remoteVersion = normalizeVersion(best.tagName.ifBlank { best.name })
+                    val apkAsset = best.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
 
                     val releaseInfo = AppReleaseInfo(
                         versionName = remoteVersion,
-                        tagName = dto.tagName.ifBlank { "v$remoteVersion" },
-                        title = dto.name.ifBlank { "Map Point $remoteVersion" },
-                        releaseNotes = dto.body.ifBlank { "Performance improvements, map updates, and refinements." },
-                        htmlUrl = dto.htmlUrl.ifBlank { repoReleasesUrl },
-                        publishedDate = dto.publishedAt.take(10),
+                        tagName = best.tagName.ifBlank { remoteVersion },
+                        title = best.name.ifBlank { "Map Point $remoteVersion" },
+                        releaseNotes = best.body
+                            .replace(Regex("^#+\\s*", RegexOption.MULTILINE), "")
+                            .trim()
+                            .ifBlank { "Performance improvements, map updates, and refinements." },
+                        htmlUrl = best.htmlUrl.ifBlank { repoReleasesUrl },
+                        publishedDate = best.publishedAt.take(10),
                         apkDownloadUrl = apkAsset?.downloadUrl,
                         apkFileName = apkAsset?.name,
                         apkSizeBytes = apkAsset?.size ?: 0L
                     )
 
                     if (isNewerVersion(remoteVersion, currentVersion)) {
-                        _state.value = UpdateUiState.UpdateAvailable(releaseInfo)
+                        // Reuse already-downloaded APK if valid
+                        val cached = cachedApkFile(releaseInfo)
+                        if (cached.exists() && cached.length() > 1024L &&
+                            (releaseInfo.apkSizeBytes <= 0L || cached.length() == releaseInfo.apkSizeBytes)
+                        ) {
+                            _state.value = UpdateUiState.ReadyToInstall(releaseInfo, cached)
+                        } else {
+                            _state.value = UpdateUiState.UpdateAvailable(releaseInfo)
+                        }
                     } else if (!silent) {
                         _state.value = UpdateUiState.UpToDate(currentVersion)
                     }
@@ -157,27 +171,31 @@ class AppUpdater(private val context: Context) {
         }
     }
 
+    private fun cachedApkFile(release: AppReleaseInfo): File {
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val safeName = (release.apkFileName ?: "Map-Point.${release.versionName}.apk")
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(updatesDir, safeName)
+    }
+
     suspend fun downloadUpdate(release: AppReleaseInfo) {
         val url = release.apkDownloadUrl
         if (url.isNullOrBlank()) {
-            _state.value = UpdateUiState.Error("No APK file was attached to ${release.tagName}.")
+            _state.value = UpdateUiState.Error("No APK asset attached to ${release.tagName}.")
             return
         }
 
         withContext(Dispatchers.IO) {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            // Remove older cached APKs
             updatesDir.listFiles()?.forEach { it.delete() }
-
-            val safeName = (release.apkFileName ?: "MapPoint-${release.versionName}.apk")
-                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val targetFile = File(updatesDir, safeName)
+            val targetFile = cachedApkFile(release)
 
             _state.value = UpdateUiState.Downloading(
                 release = release,
                 downloadedBytes = 0L,
                 totalBytes = release.apkSizeBytes,
-                progress = 0f
+                progress = 0f,
+                speedBytesPerSec = 0L
             )
 
             val request = Request.Builder()
@@ -195,10 +213,11 @@ class AppUpdater(private val context: Context) {
                     }
                     val body = response.body ?: throw IllegalStateException("Empty APK response")
                     val total = body.contentLength().takeIf { it > 0 } ?: release.apkSizeBytes
+                    val startMs = System.currentTimeMillis()
 
                     body.byteStream().use { input ->
                         FileOutputStream(targetFile).use { output ->
-                            val buffer = ByteArray(16 * 1024)
+                            val buffer = ByteArray(32 * 1024)
                             var downloaded = 0L
                             var lastEmit = 0L
                             while (true) {
@@ -208,8 +227,10 @@ class AppUpdater(private val context: Context) {
                                 downloaded += read
 
                                 val now = System.currentTimeMillis()
-                                if (now - lastEmit >= 80L || (total > 0 && downloaded >= total)) {
+                                if (now - lastEmit >= 100L || (total > 0 && downloaded >= total)) {
                                     lastEmit = now
+                                    val elapsedSec = ((now - startMs).coerceAtLeast(1L)) / 1000.0
+                                    val speed = (downloaded / elapsedSec).toLong()
                                     val progress = if (total > 0) {
                                         (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                                     } else {
@@ -219,7 +240,8 @@ class AppUpdater(private val context: Context) {
                                         release = release,
                                         downloadedBytes = downloaded,
                                         totalBytes = total,
-                                        progress = progress
+                                        progress = progress,
+                                        speedBytesPerSec = speed
                                     )
                                 }
                             }
@@ -269,18 +291,24 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    fun launchApkInstaller(apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    fun launchApkInstaller(apkFile: File): Boolean {
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrElse { err ->
+            _state.value = UpdateUiState.Error(err.localizedMessage ?: "Could not launch Android installer.")
+            false
         }
-        context.startActivity(intent)
     }
 
     fun openReleasePage(url: String) {
@@ -296,9 +324,8 @@ class AppUpdater(private val context: Context) {
     }
 
     companion object {
-        fun normalizeVersion(raw: String): String {
-            return raw.trim().removePrefix("v").removePrefix("V")
-        }
+        fun normalizeVersion(raw: String): String =
+            raw.trim().removePrefix("v").removePrefix("V")
 
         fun isNewerVersion(remote: String, local: String): Boolean {
             val rParts = normalizeVersion(remote).split("-", "+")[0]

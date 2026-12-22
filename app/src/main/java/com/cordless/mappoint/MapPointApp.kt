@@ -1,12 +1,13 @@
 package com.cordless.mappoint
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -23,10 +27,13 @@ import com.cordless.mappoint.data.model.CuratedGameCatalog
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.repository.MapPreferencesRepository
 import com.cordless.mappoint.data.updater.AppUpdater
+import com.cordless.mappoint.data.updater.UpdateUiState
 import com.cordless.mappoint.ui.home.HomeHubScreen
 import com.cordless.mappoint.ui.map.InteractiveMapScreen
 import com.cordless.mappoint.ui.updater.UpdaterDialog
 import kotlinx.coroutines.launch
+
+private val ConsoleEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @Composable
 fun MapPointApp(
@@ -37,6 +44,7 @@ fun MapPointApp(
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val games = CuratedGameCatalog.games
     val gameIds = remember { games.map { it.id } }
@@ -53,6 +61,27 @@ fun MapPointApp(
     val updateState by appUpdater.state.collectAsState()
 
     var showUpdaterDialog by remember { mutableStateOf(false) }
+    var canInstallPackages by remember { mutableStateOf(appUpdater.canInstallPackages()) }
+    var pendingInstallAfterPermission by remember { mutableStateOf(false) }
+
+    // Re-check install permission every time user returns from Android Settings!
+    DisposableEffect(lifecycleOwner, updateState, pendingInstallAfterPermission) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val allowed = appUpdater.canInstallPackages()
+                canInstallPackages = allowed
+                if (allowed && pendingInstallAfterPermission) {
+                    pendingInstallAfterPermission = false
+                    val ready = appUpdater.state.value as? UpdateUiState.ReadyToInstall
+                    if (ready != null) {
+                        appUpdater.launchApkInstaller(ready.apkFile)
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Silent background update check on launch
     LaunchedEffect(Unit) {
@@ -63,20 +92,20 @@ fun MapPointApp(
         navController = navController,
         startDestination = "hub",
         enterTransition = {
-            fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = FastOutSlowInEasing))
+            slideInHorizontally(initialOffsetX = { it / 8 }, animationSpec = tween(260, easing = ConsoleEase)) +
+                fadeIn(tween(220, easing = ConsoleEase))
         },
         exitTransition = {
-            fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 1.02f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+            slideOutHorizontally(targetOffsetX = { -it / 12 }, animationSpec = tween(220, easing = ConsoleEase)) +
+                fadeOut(tween(180))
         },
         popEnterTransition = {
-            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.97f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+            slideInHorizontally(initialOffsetX = { -it / 10 }, animationSpec = tween(240, easing = ConsoleEase)) +
+                fadeIn(tween(200, easing = ConsoleEase))
         },
         popExitTransition = {
-            fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 0.95f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+            slideOutHorizontally(targetOffsetX = { it / 8 }, animationSpec = tween(220, easing = ConsoleEase)) +
+                fadeOut(tween(180))
         }
     ) {
         composable("hub") {
@@ -96,6 +125,7 @@ fun MapPointApp(
                     scope.launch { preferencesRepository.toggleFavorite(gameId) }
                 },
                 onOpenUpdater = {
+                    canInstallPackages = appUpdater.canInstallPackages()
                     showUpdaterDialog = true
                     scope.launch { appUpdater.checkForUpdates(silent = false) }
                 },
@@ -143,20 +173,28 @@ fun MapPointApp(
         UpdaterDialog(
             state = updateState,
             currentVersion = appUpdater.currentVersion,
-            canInstallPackages = appUpdater.canInstallPackages(),
+            canInstallPackages = canInstallPackages,
             onDismiss = {
                 showUpdaterDialog = false
+                pendingInstallAfterPermission = false
                 appUpdater.resetIfFinished()
             },
             onCheckAgain = {
+                canInstallPackages = appUpdater.canInstallPackages()
                 scope.launch { appUpdater.checkForUpdates(silent = false) }
             },
             onDownload = { release ->
                 scope.launch { appUpdater.downloadUpdate(release) }
             },
             onCancelDownload = { appUpdater.cancelDownload() },
-            onInstallApk = { file -> appUpdater.launchApkInstaller(file) },
-            onOpenInstallPermission = { appUpdater.openInstallPermissionSettings() },
+            onInstallApk = { file ->
+                canInstallPackages = appUpdater.canInstallPackages()
+                appUpdater.launchApkInstaller(file)
+            },
+            onOpenInstallPermission = {
+                pendingInstallAfterPermission = true
+                appUpdater.openInstallPermissionSettings()
+            },
             onOpenReleasePage = { url -> appUpdater.openReleasePage(url) }
         )
     }
