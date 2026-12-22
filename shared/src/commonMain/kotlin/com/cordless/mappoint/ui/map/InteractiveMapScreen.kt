@@ -755,11 +755,15 @@ fun InteractiveMapScreen(
                 val maxRow = ceil((vh - mapTop) / tileScreenH).toInt().coerceIn(0, totalRows - 1)
 
                 for (r in minRow..maxRow) {
+                    val topPx = floor(mapTop + r * tileScreenH)
+                    val bottomPx = ceil(mapTop + (r + 1) * tileScreenH)
+                    val drawH = (bottomPx - topPx).coerceAtLeast(1f)
                     for (c in minCol..maxCol) {
                         val absTx = originXAtZ + c
                         val absTy = originYAtZ + r
-                        val screenX = mapLeft + c * tileScreenW
-                        val screenY = mapTop + r * tileScreenH
+                        val leftPx = floor(mapLeft + c * tileScreenW)
+                        val rightPx = ceil(mapLeft + (c + 1) * tileScreenW)
+                        val drawW = (rightPx - leftPx).coerceAtLeast(1f)
 
                         val tileBmp = tileCache.getTile(
                             cacheNamespace = tileNamespace,
@@ -771,23 +775,14 @@ fun InteractiveMapScreen(
                             onTileReady = { v -> tileRedrawVersion = v }
                         )
                         if (tileBmp != null) {
-                            withTransform({
-                                translate(left = screenX, top = screenY)
-                                scale(
-                                    scaleX = (tileScreenW + 0.6f) / tileBmp.width.toFloat(),
-                                    scaleY = (tileScreenH + 0.6f) / tileBmp.height.toFloat(),
-                                    pivot = Offset.Zero
-                                )
-                            }) {
-                                drawImage(
-                                    image = tileBmp,
-                                    srcOffset = IntOffset.Zero,
-                                    srcSize = IntSize(tileBmp.width, tileBmp.height),
-                                    dstOffset = IntOffset.Zero,
-                                    dstSize = IntSize(tileBmp.width, tileBmp.height),
-                                    filterQuality = FilterQuality.High
-                                )
-                            }
+                            drawImage(
+                                image = tileBmp,
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(tileBmp.width, tileBmp.height),
+                                dstOffset = IntOffset(leftPx.toInt(), topPx.toInt()),
+                                dstSize = IntSize(drawW.toInt(), drawH.toInt()),
+                                filterQuality = FilterQuality.High
+                            )
                         } else {
                             // PYRAMIDAL FALLBACK: keep crisp parent tile visible while child tile loads -> ZERO flashing!
                             var parentZ = targetZ - 1
@@ -804,23 +799,14 @@ fun InteractiveMapScreen(
                                     val srcH = (parentBmp.height / subDiv).coerceAtLeast(1)
                                     val srcX = (subCol * srcW).coerceIn(0, (parentBmp.width - srcW).coerceAtLeast(0))
                                     val srcY = (subRow * srcH).coerceIn(0, (parentBmp.height - srcH).coerceAtLeast(0))
-                                    withTransform({
-                                        translate(left = screenX, top = screenY)
-                                        scale(
-                                            scaleX = (tileScreenW + 0.6f) / srcW.toFloat(),
-                                            scaleY = (tileScreenH + 0.6f) / srcH.toFloat(),
-                                            pivot = Offset.Zero
-                                        )
-                                    }) {
-                                        drawImage(
-                                            image = parentBmp,
-                                            srcOffset = IntOffset(srcX, srcY),
-                                            srcSize = IntSize(srcW, srcH),
-                                            dstOffset = IntOffset.Zero,
-                                            dstSize = IntSize(srcW, srcH),
-                                            filterQuality = FilterQuality.High
-                                        )
-                                    }
+                                    drawImage(
+                                        image = parentBmp,
+                                        srcOffset = IntOffset(srcX, srcY),
+                                        srcSize = IntSize(srcW, srcH),
+                                        dstOffset = IntOffset(leftPx.toInt(), topPx.toInt()),
+                                        dstSize = IntSize(drawW.toInt(), drawH.toInt()),
+                                        filterQuality = FilterQuality.High
+                                    )
                                     break
                                 }
                                 parentZ--

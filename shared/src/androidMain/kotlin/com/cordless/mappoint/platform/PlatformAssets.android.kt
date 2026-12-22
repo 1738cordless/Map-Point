@@ -75,7 +75,10 @@ actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? {
 }
 
 actual fun defaultTileCacheDir(): File {
-    return File(AndroidPlatformContext.requireContext().cacheDir, "map_tiles_v1").apply { mkdirs() }
+    val root = AndroidPlatformContext.requireContext().cacheDir
+    // Clean up legacy v1 cache (used row_col ordering) so transposed tiles can never load
+    runCatching { File(root, "map_tiles_v1").takeIf { it.exists() }?.deleteRecursively() }
+    return File(root, "map_tiles_v2").apply { mkdirs() }
 }
 
 @SuppressLint("DiscouragedApi")

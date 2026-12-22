@@ -41,7 +41,7 @@ class SlippyTileCache(
     private val versionCounter = AtomicInteger(0)
 
     private fun tileKey(cacheNamespace: String, z: Int, tx: Int, ty: Int): String =
-        "${cacheNamespace}_${z}_${tx}_${ty}"
+        "${cacheNamespace}_z${z}_x${tx}_y${ty}"
 
     /** Non-blocking RAM lookup for instant pyramidal parent-tile fallback (zero flashes while zooming!). */
     fun peekCachedTile(cacheNamespace: String, z: Int, tx: Int, ty: Int): ImageBitmap? {

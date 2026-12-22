@@ -65,7 +65,10 @@ actual fun defaultTileCacheDir(): File {
     val localAppData = System.getenv("LOCALAPPDATA")
         ?: System.getProperty("user.home")
         ?: "."
-    return File(localAppData, "MapPoint/map_tiles_v1").apply { mkdirs() }
+    val base = File(localAppData, "MapPoint")
+    // Clean up legacy v1 cache (used row_col ordering) so transposed tiles can never load
+    runCatching { File(base, "map_tiles_v1").takeIf { it.exists() }?.deleteRecursively() }
+    return File(base, "map_tiles_v2").apply { mkdirs() }
 }
 
 actual fun loadRawTextAsset(name: String): String? {
