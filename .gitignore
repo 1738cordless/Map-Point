@@ -17,6 +17,7 @@ captures/
 .DS_Store
 Thumbs.db
 
-# Keystores & secrets
+# Keystores & secrets (keep shared Map Point update-signing keystore tracked for CI parity)
 *.jks
 *.keystore
+!app/mappoint-signing.keystore
