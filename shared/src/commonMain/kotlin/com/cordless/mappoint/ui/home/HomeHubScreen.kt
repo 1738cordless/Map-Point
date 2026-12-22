@@ -291,42 +291,6 @@ fun HomeHubScreen(
                     }
 
                     Surface(
-                        onClick = onOpenCheats,
-                        shape = RoundedCornerShape(9.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(
-                            1.dp,
-                            Brush.horizontalGradient(listOf(Color(0xFFFF5CA8), Color(0xFF38BDF8)))
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color(0xFF3B1536), Color(0xFF23193B), Color(0xFF122B42))
-                                    )
-                                )
-                                .padding(horizontal = 11.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Image(
-                                painter = rememberAppPainter("logo_gta6_vi"),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.height(14.dp)
-                            )
-                            Text(
-                                text = "Cheats",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.4.sp,
-                                color = Color(0xFFFFD6EC)
-                            )
-                        }
-                    }
-
-                    Surface(
                         onClick = onOpenUpdater,
                         shape = RoundedCornerShape(8.dp),
                         color = if (hasUpdateAvailable) MapPointColors.AmberDim else MapPointColors.SurfaceDark,

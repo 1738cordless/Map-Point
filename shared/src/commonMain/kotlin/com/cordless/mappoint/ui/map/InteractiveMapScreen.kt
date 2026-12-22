@@ -312,7 +312,7 @@ fun InteractiveMapScreen(
     val hasLiveTiles = activeDataset?.tilePattern != null || game.tileBaseUrl != null
     val maxZoom = if (hasLiveTiles) 24f else 6.0f
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    var zoom by remember { mutableFloatStateOf(1.25f) }
+    var zoom by remember { mutableFloatStateOf(1.0f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
 
     // Tell GamepadInputBus when we are in smooth analog map mode so sticks NEVER emit choppy discrete pulses!
@@ -339,9 +339,10 @@ fun InteractiveMapScreen(
 
     fun computeMapDims(vw: Float, vh: Float, bmp: ImageBitmap?): Pair<Float, Float> {
         val aspect = if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
-        val fitH = vh * 1.1f
+        // Fit the full map cleanly inside the viewport (height-fit on landscape, width-fit on portrait) so nothing is cropped!
+        val fitH = vh * 0.98f
         val fitW = fitH * aspect
-        return if (fitW < vw) vw to (vw / aspect) else fitW to fitH
+        return if (fitW <= vw) fitW to fitH else vw to (vw / aspect)
     }
 
     fun clampPan(rawPan: Offset, curZoom: Float, vw: Float, vh: Float, bmp: ImageBitmap?): Offset {
