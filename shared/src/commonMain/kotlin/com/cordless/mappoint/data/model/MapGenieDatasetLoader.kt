@@ -36,6 +36,14 @@ private data class MgRawLocation(
 )
 
 @Serializable
+private data class MgRawLabel(
+    val t: String,
+    val x: Float,
+    val y: Float,
+    val z: Int = 1
+)
+
+@Serializable
 private data class MgRawDataset(
     val tilePattern: String = "",
     val baseZ: Int = 11,
@@ -45,7 +53,15 @@ private data class MgRawDataset(
     val gridRows: Int = 4,
     val maxZ: Int = 16,
     val categories: List<MgRawCategory> = emptyList(),
-    val locations: List<MgRawLocation> = emptyList()
+    val locations: List<MgRawLocation> = emptyList(),
+    val labels: List<MgRawLabel> = emptyList()
+)
+
+data class MapRegionLabel(
+    val title: String,
+    val x: Float,
+    val y: Float,
+    val tier: Int
 )
 
 data class LoadedMapDataset(
@@ -57,7 +73,8 @@ data class LoadedMapDataset(
     val gridRows: Int,
     val maxZ: Int,
     val categories: List<MapCategoryPreset>,
-    val pins: List<NativeMapPin>
+    val pins: List<NativeMapPin>,
+    val labels: List<MapRegionLabel> = emptyList()
 )
 
 /**
@@ -122,6 +139,10 @@ object MapGenieDatasetLoader {
             )
         }
 
+        val labels = parsed.labels.map { lbl ->
+            MapRegionLabel(title = lbl.t, x = lbl.x, y = lbl.y, tier = lbl.z)
+        }
+
         val loaded = LoadedMapDataset(
             tilePattern = parsed.tilePattern.takeIf { it.isNotBlank() },
             baseZ = parsed.baseZ,
@@ -131,7 +152,8 @@ object MapGenieDatasetLoader {
             gridRows = parsed.gridRows.coerceAtLeast(1),
             maxZ = parsed.maxZ,
             categories = cats,
-            pins = pins
+            pins = pins,
+            labels = labels
         )
         cache[datasetKey] = loaded
         return loaded

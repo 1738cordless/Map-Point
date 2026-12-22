@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import com.cordless.mappoint.platform.desktopMouseWheelZoom
 import com.cordless.mappoint.platform.rememberAppImageBitmap
 import com.cordless.mappoint.platform.rememberAppPainter
@@ -106,7 +107,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -207,6 +211,40 @@ fun InteractiveMapScreen(
     }
     val activeDatasetKey = activeSubRegion?.datasetKey?.takeIf { it.isNotBlank() } ?: game.datasetKey
     val activeDataset = remember(activeDatasetKey) { MapGenieDatasetLoader.load(activeDatasetKey) }
+    val activeLabels = remember(activeDataset) { activeDataset?.labels.orEmpty() }
+    val textMeasurer = rememberTextMeasurer()
+    val measuredLabels = remember(activeLabels, textMeasurer) {
+        val shadow = Shadow(color = Color(0xE605070C), offset = Offset(0f, 1.5f), blurRadius = 5f)
+        val styleT1 = TextStyle(
+            color = Color(0xF5FFFFFF),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.4.sp,
+            shadow = shadow
+        )
+        val styleT2 = TextStyle(
+            color = Color(0xE8F1F5F9),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.9.sp,
+            shadow = shadow
+        )
+        val styleT3 = TextStyle(
+            color = Color(0xDCE2E8F0),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
+            shadow = shadow
+        )
+        activeLabels.map { lbl ->
+            val st = when (lbl.tier) {
+                1 -> styleT1
+                2 -> styleT2
+                else -> styleT3
+            }
+            lbl to textMeasurer.measure(lbl.title.uppercase(), style = st)
+        }
+    }
     val activeCategories = remember(game.id, activeDataset) {
         activeDataset?.categories?.ifEmpty { game.categories } ?: game.categories
     }
@@ -818,6 +856,42 @@ fun InteractiveMapScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // 2.5. Draw crisp zoom-aware official Region / City / District labels (zero overlap, 60fps pre-measured!)
+            if (measuredLabels.isNotEmpty()) {
+                val placedBoxes = ArrayList<FloatArray>(48)
+                for ((lbl, layoutResult) in measuredLabels) {
+                    val minZoomForTier = when (lbl.tier) {
+                        1 -> 0.85f
+                        2 -> 2.1f
+                        else -> 3.8f
+                    }
+                    if (zoom < minZoomForTier) continue
+                    val lx = cx + panOffset.x + (lbl.x - 0.5f) * scaledW
+                    val ly = cy + panOffset.y + (lbl.y - 0.5f) * scaledH
+                    val tw = layoutResult.size.width.toFloat()
+                    val th = layoutResult.size.height.toFloat()
+                    val left = lx - tw / 2f
+                    val top = ly - th / 2f
+                    if (left + tw < 0f || left > vw || top + th < 0f || top > vh) continue
+
+                    val pad = 10f
+                    var overlaps = false
+                    for (b in placedBoxes) {
+                        if (left - pad < b[2] && left + tw + pad > b[0] && top - pad < b[3] && top + th + pad > b[1]) {
+                            overlaps = true
+                            break
+                        }
+                    }
+                    if (overlaps) continue
+                    placedBoxes.add(floatArrayOf(left, top, left + tw, top + th))
+
+                    drawText(
+                        textLayoutResult = layoutResult,
+                        topLeft = Offset(left, top)
+                    )
                 }
             }
 
