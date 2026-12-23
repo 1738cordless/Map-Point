@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1484,10 +1486,13 @@ fun InteractiveMapScreen(
                     value = activePhotoUrl?.let { RemotePhotoCache.loadPhoto(it) }
                 }
 
+                val detailScrollState = rememberScrollState(0)
+                LaunchedEffect(rp.pin.id) { detailScrollState.scrollTo(0) }
+
                 Surface(
-                    modifier = Modifier.widthIn(max = 390.dp),
+                    modifier = Modifier.widthIn(min = 310.dp, max = 420.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = MapPointColors.SurfaceDark.copy(alpha = 0.96f),
+                    color = MapPointColors.SurfaceDark.copy(alpha = 0.97f),
                     border = BorderStroke(1.dp, MapPointColors.BorderStrong),
                     shadowElevation = 14.dp
                 ) {
@@ -1530,128 +1535,295 @@ fun InteractiveMapScreen(
                             }
                         }
 
-                        // Reference Photo Preview (click to open full-screen HD viewer!)
-                        if (mediaUrls.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(176.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MapPointColors.Obsidian)
-                                    .border(1.dp, MapPointColors.BorderSubtle, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        lightboxUrls = mediaUrls
-                                        lightboxIndex = photoIndex
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (photoBitmap != null) {
-                                    Image(
-                                        bitmap = photoBitmap!!,
-                                        contentDescription = rp.pin.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(22.dp),
-                                        strokeWidth = 2.dp,
-                                        color = game.accentColor
-                                    )
-                                }
-
-                                // Expand icon badge top-right
-                                Surface(
+                        // Scrollable content area so full descriptions + all specs + photos never get cut off
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(detailScrollState),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Reference Photo Preview (click to open full-screen HD viewer!)
+                            if (mediaUrls.isNotEmpty()) {
+                                Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(7.dp),
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color.Black.copy(alpha = 0.62f)
+                                        .fillMaxWidth()
+                                        .height(176.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MapPointColors.Obsidian)
+                                        .border(1.dp, MapPointColors.BorderSubtle, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            lightboxUrls = mediaUrls
+                                            lightboxIndex = photoIndex
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Fullscreen,
-                                        contentDescription = "Expand photo",
-                                        tint = Color.White,
-                                        modifier = Modifier.padding(4.dp).size(15.dp)
-                                    )
-                                }
+                                    if (photoBitmap != null) {
+                                        Image(
+                                            bitmap = photoBitmap!!,
+                                            contentDescription = rp.pin.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.dp,
+                                            color = game.accentColor
+                                        )
+                                    }
 
-                                // Multi-photo switcher (< 1/3 >) when a marker has multiple reference images
-                                if (mediaUrls.size > 1) {
+                                    // Expand icon badge top-right
                                     Surface(
                                         modifier = Modifier
-                                            .align(Alignment.BottomEnd)
+                                            .align(Alignment.TopEnd)
                                             .padding(7.dp),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = Color.Black.copy(alpha = 0.72f)
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.Black.copy(alpha = 0.62f)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        Icon(
+                                            imageVector = Icons.Rounded.Fullscreen,
+                                            contentDescription = "Expand photo",
+                                            tint = Color.White,
+                                            modifier = Modifier.padding(4.dp).size(15.dp)
+                                        )
+                                    }
+
+                                    // Multi-photo switcher (< 1/3 >) when a marker has multiple reference images
+                                    if (mediaUrls.size > 1) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(7.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = Color.Black.copy(alpha = 0.72f)
                                         ) {
-                                            IconButton(
-                                                onClick = { photoIndex = (photoIndex - 1 + mediaUrls.size) % mediaUrls.size },
-                                                modifier = Modifier.size(22.dp)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                             ) {
-                                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(16.dp))
-                                            }
-                                            Text(
-                                                text = "${photoIndex + 1}/${mediaUrls.size}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
-                                            IconButton(
-                                                onClick = { photoIndex = (photoIndex + 1) % mediaUrls.size },
-                                                modifier = Modifier.size(22.dp)
-                                            ) {
-                                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(16.dp))
+                                                IconButton(
+                                                    onClick = { photoIndex = (photoIndex - 1 + mediaUrls.size) % mediaUrls.size },
+                                                    modifier = Modifier.size(22.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(16.dp))
+                                                }
+                                                Text(
+                                                    text = "${photoIndex + 1}/${mediaUrls.size}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                                IconButton(
+                                                    onClick = { photoIndex = (photoIndex + 1) % mediaUrls.size },
+                                                    modifier = Modifier.size(22.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(16.dp))
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        if (rp.pin.description.isNotBlank() || rp.pin.registerCost.isNotBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                if (rp.pin.description.isNotBlank()) {
-                                    Text(
-                                        text = rp.pin.description,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MapPointColors.InkSecondary,
-                                        maxLines = 4,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                            // Highlight Badges (Sell Value, Cost to Register, Take Value, Price, Security, Access, Tracker)
+                            val highlightKeys = remember {
+                                setOf(
+                                    "cost to register", "sell value", "take value", "price", "reward",
+                                    "membership cost", "security", "access", "tracker"
+                                )
+                            }
+                            val (highlightSpecs, detailSpecs) = remember(rp.pin.specs) {
+                                val hi = mutableListOf<Pair<String, String>>()
+                                val rest = mutableListOf<Pair<String, String>>()
+                                for (pair in rp.pin.specs) {
+                                    if (pair.first.lowercase() in highlightKeys) hi.add(pair) else rest.add(pair)
                                 }
-                                if (rp.pin.registerCost.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = MapPointColors.SuccessGreen.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, MapPointColors.SuccessGreen.copy(alpha = 0.35f))
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            horizontalAlignment = Alignment.End
+                                // Sort highlights so financial stats come first, then security/access/tracker
+                                val priority = mapOf(
+                                    "sell value" to 0,
+                                    "cost to register" to 1,
+                                    "take value" to 2,
+                                    "price" to 3,
+                                    "reward" to 4,
+                                    "membership cost" to 5,
+                                    "security" to 6,
+                                    "access" to 7,
+                                    "tracker" to 8
+                                )
+                                hi.sortBy { priority[it.first.lowercase()] ?: 99 }
+                                hi to rest
+                            }
+
+                            if (highlightSpecs.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    highlightSpecs.chunked(2).forEach { rowSpecs ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            rowSpecs.forEach { (rawKey, rawVal) ->
+                                                val keyLower = rawKey.lowercase()
+                                                val valLower = rawVal.lowercase()
+                                                val shortLabel = when (keyLower) {
+                                                    "cost to register" -> "REGISTER COST"
+                                                    "membership cost" -> "MEMBERSHIP"
+                                                    else -> rawKey.uppercase()
+                                                }
+                                                val accentColor = when {
+                                                    keyLower == "cost to register" || keyLower == "price" || keyLower == "membership cost" ->
+                                                        Color(0xFF4ADE80)
+                                                    keyLower == "sell value" || keyLower == "take value" || keyLower == "reward" ->
+                                                        Color(0xFFFBBF24)
+                                                    keyLower == "security" -> when {
+                                                        "alarm" in valLower || "high" in valLower || "max" in valLower || "heavy" in valLower ->
+                                                            Color(0xFFFB7185)
+                                                        "med" in valLower -> Color(0xFFF59E0B)
+                                                        else -> MapPointColors.InkSecondary
+                                                    }
+                                                    keyLower == "access" -> when {
+                                                        "unlocked" in valLower -> Color(0xFF4ADE80)
+                                                        "locked" in valLower -> Color(0xFFFB7185)
+                                                        else -> MapPointColors.InkSecondary
+                                                    }
+                                                    keyLower == "tracker" -> when {
+                                                        valLower == "none" -> MapPointColors.InkSecondary
+                                                        else -> Color(0xFFF59E0B)
+                                                    }
+                                                    else -> MapPointColors.InkPrimary
+                                                }
+                                                val isNeutral = accentColor == MapPointColors.InkSecondary
+                                                Surface(
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    color = if (isNeutral) MapPointColors.Obsidian.copy(alpha = 0.85f) else accentColor.copy(alpha = 0.11f),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isNeutral) MapPointColors.BorderSubtle else accentColor.copy(alpha = 0.34f)
+                                                    )
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = shortLabel,
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            letterSpacing = 0.7.sp,
+                                                            color = if (isNeutral) MapPointColors.InkMuted else accentColor.copy(alpha = 0.85f),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = rawVal,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (isNeutral) MapPointColors.InkPrimary else accentColor,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Full Description (no truncation; preserves headings & bullet lists)
+                            if (rp.pin.description.isNotBlank()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    rp.pin.description.split("\n").forEach { line ->
+                                        val trimmed = line.trim()
+                                        if (trimmed.isEmpty()) {
+                                            Spacer(Modifier.height(2.dp))
+                                        } else if (trimmed.endsWith(":") && trimmed.length <= 36 && !trimmed.startsWith("•")) {
                                             Text(
-                                                text = "REGISTER",
-                                                fontSize = 9.sp,
+                                                text = trimmed.removeSuffix(":").uppercase(),
+                                                fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                letterSpacing = 0.8.sp,
-                                                color = MapPointColors.SuccessGreen.copy(alpha = 0.85f)
+                                                letterSpacing = 0.7.sp,
+                                                color = MapPointColors.InkPrimary,
+                                                modifier = Modifier.padding(top = 2.dp)
                                             )
+                                        } else if (line.startsWith("    • ")) {
                                             Text(
-                                                text = rp.pin.registerCost,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = MapPointColors.SuccessGreen
+                                                text = line.trimStart(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MapPointColors.InkSecondary,
+                                                modifier = Modifier.padding(start = 14.dp)
                                             )
+                                        } else if (trimmed.startsWith("• ")) {
+                                            Text(
+                                                text = trimmed,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MapPointColors.InkSecondary,
+                                                modifier = Modifier.padding(start = 4.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = trimmed,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MapPointColors.InkSecondary,
+                                                lineHeight = 19.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Structured 2-Column Details Grid (Type, Era, Seats, Storage, Body Condition, Specialist, Collection, etc.)
+                            if (detailSpecs.isNotEmpty()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MapPointColors.Obsidian.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, MapPointColors.BorderSubtle)
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        val rows = detailSpecs.chunked(2)
+                                        rows.forEachIndexed { rowIdx, rowPairs ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                rowPairs.forEach { (k, v) ->
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = k.uppercase(),
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            letterSpacing = 0.6.sp,
+                                                            color = MapPointColors.InkMuted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = v,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MapPointColors.InkPrimary,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                if (rowPairs.size == 1) {
+                                                    Spacer(Modifier.weight(1f))
+                                                }
+                                            }
+                                            if (rowIdx < rows.lastIndex) {
+                                                HorizontalDivider(
+                                                    thickness = 1.dp,
+                                                    color = MapPointColors.BorderSubtle.copy(alpha = 0.6f)
+                                                )
+                                            }
                                         }
                                     }
                                 }

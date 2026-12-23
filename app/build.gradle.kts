@@ -13,8 +13,8 @@ android {
         applicationId = "com.cordless.mappoint"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.0.2"
+        versionCode = 28
+        versionName = "2.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
