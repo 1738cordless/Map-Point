@@ -44,8 +44,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "Map Point"
-            packageVersion = "2.0.0"
-            description = "Curated Native Interactive Game Map Atlas"
+            packageVersion = "2.0.1"
+            description = "Map Point"
             vendor = "1738cordless"
 
             // Include required JDK modules for OkHttp TLS, Skia, JNA XInput, and Desktop browser launch
@@ -63,6 +63,7 @@ compose.desktop {
             )
 
             windows {
+                iconFile.set(project.file("src/main/resources/mappoint.ico"))
                 menuGroup = "Map Point"
                 shortcut = true
                 perUserInstall = true
