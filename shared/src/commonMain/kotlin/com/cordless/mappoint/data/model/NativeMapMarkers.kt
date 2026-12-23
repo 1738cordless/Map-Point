@@ -10,7 +10,9 @@ data class NativeMapPin(
     val x: Float,
     val y: Float,
     /** Reference photo URLs (weapons, standout vehicles, collectibles, locations) */
-    val mediaUrls: List<String> = emptyList()
+    val mediaUrls: List<String> = emptyList(),
+    /** Optional vehicle registration cost (e.g. GTA VI Standout Vehicles: "$87,400") */
+    val registerCost: String = ""
 )
 
 object NativeMapMarkers {

@@ -1613,12 +1613,49 @@ fun InteractiveMapScreen(
                             }
                         }
 
-                        if (rp.pin.description.isNotBlank()) {
-                            Text(
-                                text = rp.pin.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MapPointColors.InkSecondary
-                            )
+                        if (rp.pin.description.isNotBlank() || rp.pin.registerCost.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                if (rp.pin.description.isNotBlank()) {
+                                    Text(
+                                        text = rp.pin.description,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MapPointColors.InkSecondary,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rp.pin.registerCost.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = MapPointColors.SuccessGreen.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, MapPointColors.SuccessGreen.copy(alpha = 0.35f))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.End
+                                        ) {
+                                            Text(
+                                                text = "REGISTER",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp,
+                                                color = MapPointColors.SuccessGreen.copy(alpha = 0.85f)
+                                            )
+                                            Text(
+                                                text = rp.pin.registerCost,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MapPointColors.SuccessGreen
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Button(

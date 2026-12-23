@@ -32,7 +32,8 @@ private data class MgRawLocation(
     val d: String = "",
     val x: Float,
     val y: Float,
-    val m: List<String> = emptyList()
+    val m: List<String> = emptyList(),
+    val cr: String = ""
 )
 
 @Serializable
@@ -135,7 +136,8 @@ object MapGenieDatasetLoader {
                 mediaUrls = l.m.map { rawUrl ->
                     if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl
                     else mediaPrefix + rawUrl
-                }
+                },
+                registerCost = l.cr
             )
         }
 
