@@ -17,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -86,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cordless.mappoint.data.model.AppSettings
 import com.cordless.mappoint.data.model.GameMapEntry
 import com.cordless.mappoint.data.model.NativeMapMarkers
 import com.cordless.mappoint.data.model.SavedGameFilterState
@@ -103,11 +107,13 @@ fun HomeHubScreen(
     lastOpenedGameId: String?,
     currentVersion: String,
     updateState: UpdateUiState,
+    appSettings: AppSettings = AppSettings(),
     isControllerActive: Boolean,
     isInputActive: Boolean,
     onOpenGame: (GameMapEntry, Boolean) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onOpenUpdater: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onOpenCheats: () -> Unit = {},
     onControllerUsed: () -> Unit
 ) {
@@ -116,9 +122,16 @@ fun HomeHubScreen(
             .fillMaxSize()
             .background(MapPointColors.Obsidian)
     ) {
+    val isNarrowWidth = maxWidth < 540.dp
+    val isCompactHeight = maxHeight < 580.dp
+    val heroHeight = when {
+        maxHeight < 540.dp -> 166.dp
+        maxHeight < 680.dp -> 194.dp
+        else -> 224.dp
+    }
     val gridColumns = when {
         maxWidth >= 980.dp -> 3
-        maxWidth >= 600.dp -> 2
+        maxWidth >= 560.dp -> 2
         else -> 1
     }
 
@@ -211,7 +224,14 @@ fun HomeHubScreen(
                 GamepadButton.A -> onOpenGame(latestActiveGame, false)
                 GamepadButton.X -> onOpenGame(latestActiveGame, true)
                 GamepadButton.Y -> onOpenUpdater()
+                GamepadButton.START -> onOpenSettings()
                 GamepadButton.RB -> onToggleFavorite(latestActiveGame.id)
+                GamepadButton.B -> {
+                    if (searchVisible) {
+                        searchVisible = false
+                        searchQuery = ""
+                    }
+                }
                 GamepadButton.LB -> {
                     val modes = listOf("curated", "progress", "az", "pinned")
                     sortMode = modes[(modes.indexOf(latestSortMode) + 1) % modes.size]
@@ -274,6 +294,18 @@ fun HomeHubScreen(
                             contentDescription = "Search",
                             tint = MapPointColors.InkSecondary,
                             modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MapPointColors.InkSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
@@ -357,13 +389,13 @@ fun HomeHubScreen(
                 state = gridState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = 14.dp,
-                    bottom = if (isControllerActive) 68.dp else 24.dp
+                    start = if (isNarrowWidth) 12.dp else 18.dp,
+                    end = if (isNarrowWidth) 12.dp else 18.dp,
+                    top = if (isCompactHeight) 10.dp else 14.dp,
+                    bottom = if (isControllerActive && appSettings.showControllerHints) 64.dp else 22.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isNarrowWidth) 10.dp else 14.dp)
             ) {
                 // Item 0: Spotlight Hero
                 item(span = { GridItemSpan(gridColumns) }) {
@@ -371,6 +403,8 @@ fun HomeHubScreen(
                         game = activeGame,
                         filterState = filterStates[activeGame.id],
                         isFavorite = activeGame.id in favoriteIds,
+                        bannerHeight = heroHeight,
+                        isCompact = isCompactHeight || isNarrowWidth,
                         onLaunchMap = { onOpenGame(activeGame, false) },
                         onOpenFilters = { onOpenGame(activeGame, true) },
                         onToggleFavorite = { onToggleFavorite(activeGame.id) }
@@ -382,17 +416,21 @@ fun HomeHubScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp),
+                            .padding(top = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ATLAS LIBRARY · ${orderedGames.size}",
+                            text = if (isNarrowWidth) "LIBRARY · ${orderedGames.size}" else "ATLAS LIBRARY · ${orderedGames.size}",
                             style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 1.4.sp,
-                            color = MapPointColors.InkMuted
+                            letterSpacing = 1.2.sp,
+                            color = MapPointColors.InkMuted,
+                            maxLines = 1
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             listOf(
                                 "curated" to "Curated",
                                 "progress" to "Found",
@@ -445,13 +483,13 @@ fun HomeHubScreen(
 
         // Controller Prompt Bar
         AnimatedVisibility(
-            visible = isControllerActive,
+            visible = isControllerActive && appSettings.showControllerHints,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(140)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 10.dp)
+                .padding(bottom = 10.dp, start = 10.dp, end = 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -459,14 +497,17 @@ fun HomeHubScreen(
                 border = BorderStroke(1.dp, MapPointColors.BorderStrong)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowWidth) 9.dp else 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ControllerHintPill("A", "Open", MapPointColors.AmberAccent)
                     ControllerHintPill("X", "Filters")
                     ControllerHintPill("LB", "Sort")
                     ControllerHintPill("RB", "Pin")
+                    ControllerHintPill("START", "Settings")
                     ControllerHintPill("Y", "Update")
                 }
             }
@@ -480,6 +521,8 @@ private fun SpotlightHeroBanner(
     game: GameMapEntry,
     filterState: SavedGameFilterState?,
     isFavorite: Boolean,
+    bannerHeight: androidx.compose.ui.unit.Dp = 224.dp,
+    isCompact: Boolean = false,
     onLaunchMap: () -> Unit,
     onOpenFilters: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -490,7 +533,7 @@ private fun SpotlightHeroBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(228.dp)
+            .height(bannerHeight)
             .clip(RoundedCornerShape(14.dp))
             .border(1.dp, MapPointColors.BorderStrong, RoundedCornerShape(14.dp))
             .clickable(onClick = onLaunchMap)
@@ -607,8 +650,8 @@ private fun SpotlightHeroBanner(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(if (isCompact) 12.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
                 ) {
                     Image(
                         painter = rememberAppPainter(target.logoRes),
@@ -616,7 +659,7 @@ private fun SpotlightHeroBanner(
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .height(42.dp)
+                            .height(if (isCompact) 32.dp else 42.dp)
                             .fillMaxWidth(0.62f)
                     )
 

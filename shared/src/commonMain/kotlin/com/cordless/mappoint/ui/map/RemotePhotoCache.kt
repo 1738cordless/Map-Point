@@ -30,6 +30,17 @@ object RemotePhotoCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 48
     }
 
+    fun clearCache() {
+        synchronized(lock) {
+            memory.clear()
+        }
+        runCatching {
+            diskDir.listFiles()?.forEach { it.delete() }
+        }
+    }
+
+    fun diskCacheDir(): File = diskDir
+
     suspend fun loadPhoto(url: String): ImageBitmap? {
         synchronized(lock) {
             memory[url]?.let { return it }

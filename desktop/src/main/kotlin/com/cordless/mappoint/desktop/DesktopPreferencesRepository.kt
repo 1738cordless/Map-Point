@@ -1,5 +1,6 @@
 package com.cordless.mappoint.desktop
 
+import com.cordless.mappoint.data.model.AppSettings
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.repository.PreferencesStore
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,8 @@ import java.io.File
 private data class DesktopPrefsSnapshot(
     val favoriteGameIds: Set<String> = emptySet(),
     val lastOpenedGameId: String? = null,
-    val filters: Map<String, SavedGameFilterState> = emptyMap()
+    val filters: Map<String, SavedGameFilterState> = emptyMap(),
+    val settings: AppSettings = AppSettings()
 )
 
 class DesktopPreferencesRepository : PreferencesStore {
@@ -64,6 +66,11 @@ class DesktopPreferencesRepository : PreferencesStore {
     override val favoriteGameIds: Flow<Set<String>> = state.map { it.favoriteGameIds }
 
     override val lastOpenedGameId: Flow<String?> = state.map { it.lastOpenedGameId }
+
+    override val appSettings: Flow<AppSettings> = state.map { it.settings }
+
+    val currentSettings: AppSettings
+        get() = state.value.settings
 
     override fun observeFilterState(gameId: String): Flow<SavedGameFilterState> =
         state.map { it.filters[gameId] ?: SavedGameFilterState(gameId = gameId) }
@@ -111,6 +118,12 @@ class DesktopPreferencesRepository : PreferencesStore {
                 snap.favoriteGameIds + gameId
             }
             snap.copy(favoriteGameIds = nextFavs)
+        }
+    }
+
+    override suspend fun updateAppSettings(transform: (AppSettings) -> AppSettings) {
+        mutate { snap ->
+            snap.copy(settings = transform(snap.settings))
         }
     }
 }

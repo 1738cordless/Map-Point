@@ -96,6 +96,7 @@ private sealed interface CheatListItem {
 fun CheatsScreen(
     isControllerActive: Boolean,
     isInputActive: Boolean,
+    showControllerHints: Boolean = true,
     onBack: () -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf<CheatCategory?>(null) }
@@ -190,7 +191,7 @@ fun CheatsScreen(
             .fillMaxSize()
             .background(CanvasBg)
     ) {
-        val isWide = maxWidth >= 680.dp
+        val isWide = maxWidth >= 620.dp
 
         Column(
             modifier = Modifier
@@ -333,10 +334,10 @@ fun CheatsScreen(
                     .widthIn(max = 920.dp)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 16.dp,
-                    bottom = if (isControllerActive) 72.dp else 32.dp
+                    start = if (isWide) 20.dp else 14.dp,
+                    end = if (isWide) 20.dp else 14.dp,
+                    top = 14.dp,
+                    bottom = if (isControllerActive && showControllerHints) 68.dp else 28.dp
                 )
             ) {
                 if (!isWide) {
@@ -435,13 +436,13 @@ fun CheatsScreen(
 
         // Subtle Controller Hint Bar
         AnimatedVisibility(
-            visible = isControllerActive,
+            visible = isControllerActive && showControllerHints,
             enter = fadeIn(tween(140)),
             exit = fadeOut(tween(110)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 10.dp)
+                .padding(bottom = 10.dp, start = 10.dp, end = 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -449,7 +450,9 @@ fun CheatsScreen(
                 border = BorderStroke(1.dp, KeycapBorder)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

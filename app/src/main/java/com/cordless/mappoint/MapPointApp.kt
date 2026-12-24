@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.cordless.mappoint.data.model.AppSettings
 import com.cordless.mappoint.data.model.CuratedGameCatalog
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.repository.MapPreferencesRepository
@@ -32,6 +33,7 @@ import com.cordless.mappoint.data.updater.UpdateUiState
 import com.cordless.mappoint.ui.cheats.CheatsScreen
 import com.cordless.mappoint.ui.home.HomeHubScreen
 import com.cordless.mappoint.ui.map.InteractiveMapScreen
+import com.cordless.mappoint.ui.settings.SettingsScreen
 import com.cordless.mappoint.ui.updater.UpdaterDialog
 import kotlinx.coroutines.launch
 
@@ -41,6 +43,7 @@ private val ConsoleEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 fun MapPointApp(
     preferencesRepository: MapPreferencesRepository,
     appUpdater: AppUpdater,
+    appSettings: AppSettings = AppSettings(),
     isControllerActive: Boolean,
     onControllerUsed: () -> Unit
 ) {
@@ -87,7 +90,21 @@ fun MapPointApp(
     }
 
     LaunchedEffect(Unit) {
-        appUpdater.checkForUpdates(silent = true)
+        if (appSettings.autoCheckUpdates) {
+            appUpdater.checkForUpdates(silent = true)
+        }
+    }
+
+    fun openUpdater() {
+        canInstallPackages = appUpdater.canInstallPackages()
+        showUpdaterDialog = true
+        val current = appUpdater.state.value
+        if (current !is UpdateUiState.Downloading &&
+            current !is UpdateUiState.ReadyToInstall &&
+            current !is UpdateUiState.UpdateAvailable
+        ) {
+            scope.launch { appUpdater.checkForUpdates(silent = false) }
+        }
     }
 
     NavHost(
@@ -119,6 +136,7 @@ fun MapPointApp(
                 lastOpenedGameId = lastOpenedGameId,
                 currentVersion = appUpdater.currentVersion,
                 updateState = updateState,
+                appSettings = appSettings,
                 isControllerActive = isControllerActive,
                 isInputActive = hubInputActive,
                 onOpenGame = { game, openFilters ->
@@ -130,16 +148,9 @@ fun MapPointApp(
                 onToggleFavorite = { gameId ->
                     scope.launch { preferencesRepository.toggleFavorite(gameId) }
                 },
-                onOpenUpdater = {
-                    canInstallPackages = appUpdater.canInstallPackages()
-                    showUpdaterDialog = true
-                    val current = appUpdater.state.value
-                    if (current !is UpdateUiState.Downloading &&
-                        current !is UpdateUiState.ReadyToInstall &&
-                        current !is UpdateUiState.UpdateAvailable
-                    ) {
-                        scope.launch { appUpdater.checkForUpdates(silent = false) }
-                    }
+                onOpenUpdater = { openUpdater() },
+                onOpenSettings = {
+                    navController.navigate("settings") { launchSingleTop = true }
                 },
                 onOpenCheats = {
                     navController.navigate("cheats") { launchSingleTop = true }
@@ -167,6 +178,7 @@ fun MapPointApp(
             InteractiveMapScreen(
                 game = game,
                 filterState = filterState,
+                appSettings = appSettings,
                 isControllerActive = isControllerActive,
                 isInputActive = mapInputActive,
                 openFiltersInitially = openFilters,
@@ -188,6 +200,9 @@ fun MapPointApp(
                 onOpenCheats = {
                     navController.navigate("cheats") { launchSingleTop = true }
                 },
+                onOpenSettings = {
+                    navController.navigate("settings") { launchSingleTop = true }
+                },
                 onControllerUsed = onControllerUsed
             )
         }
@@ -197,6 +212,26 @@ fun MapPointApp(
             CheatsScreen(
                 isControllerActive = isControllerActive,
                 isInputActive = cheatsInputActive,
+                showControllerHints = appSettings.showControllerHints,
+                onBack = {
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    }
+                }
+            )
+        }
+
+        composable("settings") {
+            val settingsInputActive = !showUpdaterDialog && currentRoute == "settings"
+            SettingsScreen(
+                settings = appSettings,
+                currentVersion = appUpdater.currentVersion,
+                isControllerActive = isControllerActive,
+                isInputActive = settingsInputActive,
+                onUpdateSettings = { transform ->
+                    scope.launch { preferencesRepository.updateAppSettings(transform) }
+                },
+                onOpenUpdater = { openUpdater() },
                 onBack = {
                     if (navController.previousBackStackEntry != null) {
                         navController.popBackStack()

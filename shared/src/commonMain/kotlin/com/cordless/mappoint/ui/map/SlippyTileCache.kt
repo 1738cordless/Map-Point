@@ -51,6 +51,13 @@ class SlippyTileCache(
         }
     }
 
+    fun clearMemoryCache() {
+        synchronized(memoryLock) {
+            memoryCache.clear()
+        }
+        missing.clear()
+    }
+
     fun getTile(
         cacheNamespace: String,
         tilePattern: String,

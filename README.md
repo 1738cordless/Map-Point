@@ -1,6 +1,6 @@
 # Map Point
 
-![Version](https://img.shields.io/badge/version-v2.0.4-E2B44D?style=flat-square)
+![Version](https://img.shields.io/badge/version-v2.1.0-E2B44D?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20%7C%20Windows%2010%2F11-34C77B?style=flat-square)
 ![Input](https://img.shields.io/badge/input-Controller%20%7C%20Touch%20%7C%20Mouse%20%26%20KB-5C8CE6?style=flat-square)
 ![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Compose%20Multiplatform-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 ---
 
-## Curated Games (`v2.0.4` — 10 Titles)
+## Curated Games (`v2.1.0` — 10 Titles)
 
 | Game | Interactive Region | Markers |
 | :--- | :--- | :---: |
@@ -41,6 +41,7 @@
 ### First-Class Controller, Touch & Mouse Support
 - **Android Handhelds & Touch:** Smooth pinch-to-zoom, direct marker tapping, and zero-stutter Left Stick / D-Pad panning + trigger zoom.
 - **Windows Native `.exe`:** Frameless dark window chrome with Fullscreen ↔ Windowed toggle, cursor-centered scroll-wheel zoom, keyboard shortcuts, and native 60Hz **XInput** controller support (Xbox, ROG Ally, Legion Go, 8BitDo).
+- **Display & Settings (`4:3` Ready):** Full built-in Settings screen supporting **Aspect Ratio** modes (`Auto`, `4:3`, `3:2`, `16:10`, `16:9`), **UI Scale** (`Compact`, `Standard`, `Large`), Android screen orientation lock, marker icon sizing, region label toggle, pan/zoom sensitivity, right-stick zoom invert, controller hint toggle, and one-click tile/photo cache clearing.
 
 ### Built-In GitHub Releases Updater
 - Automatically checks `1738cordless/Map-Point` GitHub Releases on launch and on demand from the version pill, displaying release notes, version diff, live download progress, and native updates.

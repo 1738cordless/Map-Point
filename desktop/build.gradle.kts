@@ -44,7 +44,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "Map Point"
-            packageVersion = "2.0.4"
+            packageVersion = "2.1.0"
             description = "Map Point"
             vendor = "1738cordless"
 

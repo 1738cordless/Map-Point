@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -121,6 +122,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cordless.mappoint.data.model.AppSettings
 import com.cordless.mappoint.data.model.GameMapEntry
 import com.cordless.mappoint.data.model.MapCategoryPreset
 import com.cordless.mappoint.data.model.MapGenieDatasetLoader
@@ -139,6 +141,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private val DrawerEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -196,6 +199,7 @@ private sealed interface FilterRowEntry {
 fun InteractiveMapScreen(
     game: GameMapEntry,
     filterState: SavedGameFilterState,
+    appSettings: AppSettings = AppSettings(),
     isControllerActive: Boolean,
     isInputActive: Boolean,
     openFiltersInitially: Boolean,
@@ -203,11 +207,16 @@ fun InteractiveMapScreen(
     onUpdateFilter: ((SavedGameFilterState) -> SavedGameFilterState) -> Unit,
     onClearFilters: () -> Unit,
     onOpenCheats: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     onControllerUsed: () -> Unit
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val tileCache = remember { SlippyTileCache() }
+    DisposableEffect(tileCache) {
+        val unregister = CacheStorageManager.onClearRequested { tileCache.clearMemoryCache() }
+        onDispose { unregister() }
+    }
 
     val activeSubRegion = remember(game.id, game.subRegions, filterState.activeSubRegionId) {
         if (game.subRegions.isEmpty()) null
@@ -422,10 +431,10 @@ fun InteractiveMapScreen(
     }
 
     var lastFittedKey by remember { mutableStateOf("") }
-    LaunchedEffect(game.id, activeSubRegion?.id, viewportSize, allResolvedPins.size, baseMapBitmap) {
+    LaunchedEffect(game.id, activeSubRegion?.id, appSettings.aspectRatio, viewportSize, allResolvedPins.size, baseMapBitmap) {
         val vw = viewportSize.width.toFloat()
         val vh = viewportSize.height.toFloat()
-        val fitKey = "${game.id}_${activeSubRegion?.id ?: "main"}"
+        val fitKey = "${game.id}_${activeSubRegion?.id ?: "main"}_${appSettings.aspectRatio.name}"
         if (vw > 0f && vh > 0f && lastFittedKey != fitKey) {
             val (fitZ, fitP) = computeAutoFitCamera(allResolvedPins, vw, vh, baseMapBitmap)
             zoom = fitZ
@@ -499,6 +508,7 @@ fun InteractiveMapScreen(
     // Silky 60/120fps continuous analog stick + held D-Pad + trigger zoom loop (0% CPU at rest, 0 stutter!)
     val latestPins by rememberUpdatedState(visiblePins)
     val latestBmp by rememberUpdatedState(baseMapBitmap)
+    val latestSettings by rememberUpdatedState(appSettings)
     LaunchedEffect(isInputActive, showLeftFilters, showRightProgress) {
         if (!isInputActive || showLeftFilters || showRightProgress) return@LaunchedEffect
         val activeFlow = combine(
@@ -522,12 +532,14 @@ fun InteractiveMapScreen(
                 val rs = GamepadInputBus.rightStick.value
                 val dp = GamepadInputBus.dpadVector.value
                 val tz = GamepadInputBus.triggerZoom.value
+                val cfg = latestSettings
 
                 val inputX = if (ls.x != 0f) ls.x else dp.x * 0.85f
                 val inputY = if (ls.y != 0f) ls.y else dp.y * 0.85f
+                val rsDir = if (cfg.invertRightStickZoom) rs.y else -rs.y
                 val zoomInput = when {
                     tz != 0f -> tz
-                    rs.y != 0f -> -rs.y
+                    rs.y != 0f -> rsDir
                     else -> 0f
                 }
 
@@ -541,8 +553,9 @@ fun InteractiveMapScreen(
                         val vh = viewportSize.height.toFloat()
 
                         // Smoothly interpolate pan velocity for buttery console glide + inertia
-                        val targetVelX = -inputX * 820f
-                        val targetVelY = -inputY * 820f
+                        val panSpeed = 820f * cfg.panSensitivity
+                        val targetVelX = -inputX * panSpeed
+                        val targetVelY = -inputY * panSpeed
                         val blend = (14f * dt).coerceIn(0f, 1f)
                         velX += (targetVelX - velX) * blend
                         velY += (targetVelY - velY) * blend
@@ -552,7 +565,7 @@ fun InteractiveMapScreen(
 
                         if (zoomInput != 0f) {
                             // Exponential zoom feels identically smooth at 1x and 20x!
-                            val factor = kotlin.math.exp(zoomInput * 1.65f * dt)
+                            val factor = kotlin.math.exp(zoomInput * 1.65f * cfg.zoomSensitivity * dt)
                             val res = zoomAroundCenter(curZoom * factor, curZoom, curPan, vw, vh, latestBmp)
                             curZoom = res.first
                             curPan = res.second
@@ -612,6 +625,8 @@ fun InteractiveMapScreen(
     // Hardware button handler (NO choppy 110px D-Pad teleports on map!)
     val latestShowLeft by rememberUpdatedState(showLeftFilters)
     val latestShowRight by rememberUpdatedState(showRightProgress)
+    val latestShowMapSwitcher by rememberUpdatedState(showMapSwitcher)
+    val latestLightboxOpen by rememberUpdatedState(lightboxUrls.isNotEmpty())
     val latestInspected by rememberUpdatedState(inspectedPin)
     val latestSnapped by rememberUpdatedState(snappedPin)
     val latestFilterRows by rememberUpdatedState(filterRows)
@@ -689,7 +704,12 @@ fun InteractiveMapScreen(
                             showRightProgress = true
                         }
                         GamepadButton.B -> {
-                            if (latestInspected != null) inspectedPin = null else onBack()
+                            when {
+                                latestLightboxOpen -> lightboxUrls = emptyList()
+                                latestShowMapSwitcher -> showMapSwitcher = false
+                                latestInspected != null -> inspectedPin = null
+                                else -> onBack()
+                            }
                         }
                         GamepadButton.A -> {
                             val target = latestInspected ?: latestSnapped
@@ -703,8 +723,9 @@ fun InteractiveMapScreen(
                             }
                         }
                         GamepadButton.Y -> {
-                            panOffset = Offset.Zero
-                            zoom = 1.25f
+                            val (fitZ, fitP) = computeAutoFitCamera(allResolvedPins, vw, vh, latestBmp)
+                            zoom = fitZ
+                            panOffset = fitP
                         }
                         GamepadButton.LB -> {
                             val res = zoomAroundCenter(zoom / 1.4f, zoom, panOffset, vw, vh, latestBmp)
@@ -740,15 +761,23 @@ fun InteractiveMapScreen(
     val tileMaxZ = activeDataset?.maxZ ?: game.maxTileZoom
     val tileNamespace = "${game.id}_${activeSubRegion?.id ?: "main"}_${if (isNight) "night" else "day"}"
 
-    val pinRadiusPx = with(density) { 14.dp.toPx() }
-    val selectedPinRadiusPx = with(density) { 17.5.dp.toPx() }
+    val markerScale = appSettings.markerSize.scaleFactor
+    val pinRadiusPx = with(density) { (14f * markerScale).dp.toPx() }
+    val selectedPinRadiusPx = with(density) { (17.5f * markerScale).dp.toPx() }
+    val showHints = isControllerActive && appSettings.showControllerHints
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(activeBorderColor)
             .onSizeChanged { viewportSize = it }
     ) {
+        val screenW = maxWidth
+        val screenH = maxHeight
+        val isCompactW = screenW < 760.dp
+        val isVeryCompactW = screenW < 540.dp
+        val isCompactH = screenH < 580.dp
+
         // Silky 60/120fps GPU Canvas: Seamless Ocean + Genuine MapGenie Slippy Tiles + Genuine Atlas Sprites!
         Canvas(
             modifier = Modifier
@@ -757,7 +786,8 @@ fun InteractiveMapScreen(
                     val vw = viewportSize.width.toFloat()
                     val vh = viewportSize.height.toFloat()
                     if (vw > 0f && vh > 0f) {
-                        val nextZoom = (zoom * zoomFactor).coerceIn(0.65f, maxZoom)
+                        val adjustedFactor = zoomFactor.pow(latestSettings.zoomSensitivity)
+                        val nextZoom = (zoom * adjustedFactor).coerceIn(0.65f, maxZoom)
                         val ratio = nextZoom / zoom
                         val cx = vw / 2f
                         val cy = vh / 2f
@@ -780,12 +810,12 @@ fun InteractiveMapScreen(
                         panOffset = clampPan(zoomedPan + pan, nextZoom, vw, vh, latestBmp)
                     }
                 }
-                .pointerInput(visiblePins, baseMapBitmap) {
+                .pointerInput(visiblePins, baseMapBitmap, markerScale) {
                     detectTapGestures { tap ->
                         val hit = findNearestPin(
                             targetX = tap.x,
                             targetY = tap.y,
-                            radiusPx = with(density) { 28.dp.toPx() },
+                            radiusPx = with(density) { (28f * markerScale).coerceAtLeast(24f).dp.toPx() },
                             pins = visiblePins,
                             vw = size.width.toFloat(),
                             vh = size.height.toFloat(),
@@ -911,7 +941,7 @@ fun InteractiveMapScreen(
             }
 
             // 2.5. Draw crisp zoom-aware official Region / City / District labels (zero overlap, 60fps pre-measured!)
-            if (measuredLabels.isNotEmpty()) {
+            if (appSettings.showRegionLabels && measuredLabels.isNotEmpty()) {
                 val placedBoxes = ArrayList<FloatArray>(48)
                 for ((lbl, layoutResult) in measuredLabels) {
                     val minZoomForTier = when (lbl.tier) {
@@ -959,7 +989,7 @@ fun InteractiveMapScreen(
                 val alpha = if (isFound) 0.40f else 1f
 
                 if (atlas != null && rp.spriteX >= 0 && rp.spriteY >= 0 && rp.spriteW > 0 && rp.spriteH > 0) {
-                    val iconH = ((if (isSelected) 36.dp else 28.dp).toPx()).roundToInt()
+                    val iconH = (((if (isSelected) 36f else 28f) * markerScale).dp.toPx()).roundToInt()
                     val aspect = (rp.spriteW.toFloat() / rp.spriteH.toFloat()).coerceIn(0.55f, 1.5f)
                     val iconW = (iconH * aspect).roundToInt().coerceAtLeast(1)
                     val halfW = iconW / 2
@@ -1048,29 +1078,39 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Compact Floating Top-Left HUD Island (open map breathes cleanly in the center — zero stretched bar!)
+        // Compact Floating Top-Left HUD Island (adapts cleanly to 4:3 & compact displays with zero collision!)
+        val leftHudMaxW = when {
+            isVeryCompactW -> (screenW * 0.50f).coerceAtLeast(160.dp)
+            isCompactW -> (screenW * 0.50f).coerceAtMost(310.dp)
+            else -> 420.dp
+        }
         Surface(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 12.dp, top = 10.dp)
-                .widthIn(max = 420.dp),
+                .padding(start = if (isCompactW) 8.dp else 12.dp, top = if (isCompactH) 8.dp else 10.dp)
+                .widthIn(max = leftHudMaxW),
             shape = RoundedCornerShape(14.dp),
             color = MapPointColors.SurfaceDark.copy(alpha = 0.90f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
             shadowElevation = 10.dp
         ) {
             Row(
-                modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                modifier = Modifier.padding(
+                    start = if (isCompactW) 4.dp else 6.dp,
+                    end = if (isCompactW) 9.dp else 12.dp,
+                    top = 4.dp,
+                    bottom = 4.dp
+                ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactW) 6.dp else 8.dp)
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onBack, modifier = Modifier.size(if (isCompactW) 30.dp else 34.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back to Hub",
                         tint = MapPointColors.InkPrimary,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -1085,7 +1125,10 @@ fun InteractiveMapScreen(
                     color = if (showLeftFilters) MapPointColors.AmberAccent else Color.White.copy(alpha = 0.94f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(
+                            horizontal = if (isVeryCompactW) 7.dp else 10.dp,
+                            vertical = 6.dp
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -1095,35 +1138,41 @@ fun InteractiveMapScreen(
                             tint = MapPointColors.Obsidian,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text(
-                            text = "Filters",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MapPointColors.Obsidian
-                        )
+                        if (!isVeryCompactW) {
+                            Text(
+                                text = "Filters",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MapPointColors.Obsidian
+                            )
+                        }
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(22.dp)
-                        .background(Color.White.copy(alpha = 0.12f))
-                )
+                if (!isVeryCompactW) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(Color.White.copy(alpha = 0.12f))
+                    )
+                }
 
-                Image(
-                    painter = rememberAppPainter(game.logoRes),
-                    contentDescription = game.title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .height(20.dp)
-                        .widthIn(max = 68.dp)
-                )
+                if (!isCompactW) {
+                    Image(
+                        painter = rememberAppPainter(game.logoRes),
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .height(20.dp)
+                            .widthIn(max = 68.dp)
+                    )
+                }
 
-                Column {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = activeRegionDisplayName,
-                        fontSize = 13.sp,
+                        fontSize = if (isCompactW) 12.sp else 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MapPointColors.InkPrimary,
                         maxLines = 1,
@@ -1132,7 +1181,7 @@ fun InteractiveMapScreen(
                     val summary = filterState.summaryLabel() ?: "All markers"
                     Text(
                         text = "$summary · $foundCount/${allResolvedPins.size}",
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         color = if (filterState.hasActiveFilter) MapPointColors.AmberAccent else MapPointColors.InkSecondary,
                         maxLines = 1,
@@ -1142,21 +1191,21 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Compact Floating Top-Right Action Island (Map Switcher, VI Cheats, Progress)
+        // Compact Floating Top-Right Action Island (Map Switcher, VI Cheats, Progress, Settings, Desktop Controls)
         Surface(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(end = 12.dp, top = 10.dp),
+                .padding(end = if (isCompactW) 8.dp else 12.dp, top = if (isCompactH) 8.dp else 10.dp),
             shape = RoundedCornerShape(14.dp),
             color = MapPointColors.SurfaceDark.copy(alpha = 0.90f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
             shadowElevation = 10.dp
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = if (isCompactW) 5.dp else 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactW) 4.dp else 6.dp)
             ) {
                 if (game.subRegions.size > 1) {
                     Surface(
@@ -1174,7 +1223,10 @@ fun InteractiveMapScreen(
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(
+                                horizontal = if (isCompactW) 7.dp else 10.dp,
+                                vertical = 6.dp
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -1184,17 +1236,22 @@ fun InteractiveMapScreen(
                                 tint = if (showMapSwitcher) MapPointColors.Obsidian else game.accentColor,
                                 modifier = Modifier.size(15.dp)
                             )
-                            Text(
-                                text = activeRegionDisplayName,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (showMapSwitcher) MapPointColors.Obsidian else MapPointColors.InkPrimary
-                            )
+                            if (!isVeryCompactW) {
+                                Text(
+                                    text = activeRegionDisplayName,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (showMapSwitcher) MapPointColors.Obsidian else MapPointColors.InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = if (isCompactW) 72.dp else 130.dp)
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
                                 tint = if (showMapSwitcher) MapPointColors.Obsidian else MapPointColors.InkSecondary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -1217,22 +1274,24 @@ fun InteractiveMapScreen(
                                         listOf(Color(0xFF3D1638), Color(0xFF23193B), Color(0xFF132C42))
                                     )
                                 )
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = if (isVeryCompactW) 7.dp else 9.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Image(
                                 painter = rememberAppPainter("logo_gta6_vi"),
-                                contentDescription = null,
+                                contentDescription = "Cheats",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.height(14.dp)
                             )
-                            Text(
-                                text = "Cheats",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFFFD6EC)
-                            )
+                            if (!isVeryCompactW) {
+                                Text(
+                                    text = "Cheats",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFFFD6EC)
+                                )
+                            }
                         }
                     }
                 }
@@ -1244,14 +1303,28 @@ fun InteractiveMapScreen(
                         inspectedPin = null
                         showRightProgress = !showRightProgress
                     },
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(if (isCompactW) 30.dp else 34.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.BarChart,
                         contentDescription = "Progress & Features",
                         tint = if (showRightProgress) MapPointColors.AmberAccent else MapPointColors.InkPrimary,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                }
+
+                if (onOpenSettings != null) {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(if (isCompactW) 30.dp else 34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MapPointColors.InkSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
 
                 if (desktopChrome != null) {
@@ -1398,9 +1471,9 @@ fun InteractiveMapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(end = 14.dp, bottom = if (isControllerActive) 56.dp else 18.dp),
+                    .padding(end = if (isCompactW) 10.dp else 14.dp, bottom = if (showHints) 54.dp else 14.dp),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 8.dp)
             ) {
                 MapControlButton(Icons.Rounded.Add, "Zoom In") {
                     val res = zoomAroundCenter(zoom * 1.45f, zoom, panOffset, viewportSize.width.toFloat(), viewportSize.height.toFloat(), baseMapBitmap)
@@ -1466,7 +1539,7 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Marker Inspector Card (Bottom-Left) with Reference Photos!
+        // Marker Inspector Card (Bottom-Left) with Reference Photos — adapts cleanly to 4:3!
         val displayPin = inspectedPin ?: (if (isControllerActive && !showLeftFilters && !showRightProgress) snappedPin else null)
         AnimatedVisibility(
             visible = displayPin != null && !showLeftFilters && !showRightProgress,
@@ -1475,7 +1548,11 @@ fun InteractiveMapScreen(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 14.dp, end = 120.dp, bottom = if (isControllerActive) 56.dp else 18.dp)
+                .padding(
+                    start = if (isCompactW) 10.dp else 14.dp,
+                    end = if (isCompactW) 78.dp else 120.dp,
+                    bottom = if (showHints) 54.dp else 14.dp
+                )
         ) {
             displayPin?.let { rp ->
                 val isFound = rp.pin.id.lowercase() in foundSet
@@ -1489,8 +1566,12 @@ fun InteractiveMapScreen(
                 val detailScrollState = rememberScrollState(0)
                 LaunchedEffect(rp.pin.id) { detailScrollState.scrollTo(0) }
 
+                val cardMaxW = (screenW - (if (isCompactW) 92.dp else 136.dp)).coerceIn(220.dp, 324.dp)
+                val bodyMaxH = (screenH * 0.40f).coerceIn(132.dp, 264.dp)
+                val photoH = if (isCompactH) 92.dp else 128.dp
+
                 Surface(
-                    modifier = Modifier.widthIn(min = 280.dp, max = 324.dp),
+                    modifier = Modifier.widthIn(min = 220.dp, max = cardMaxW),
                     shape = RoundedCornerShape(11.dp),
                     color = Color(0xF7111318),
                     border = BorderStroke(1.dp, Color(0xFF282C36)),
@@ -1544,7 +1625,7 @@ fun InteractiveMapScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 264.dp)
+                                .heightIn(max = bodyMaxH)
                                 .verticalScroll(detailScrollState),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1553,7 +1634,7 @@ fun InteractiveMapScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(128.dp)
+                                        .height(photoH)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color(0xFF0A0B0E))
                                         .border(1.dp, Color(0xFF232730), RoundedCornerShape(8.dp))
@@ -1861,13 +1942,13 @@ fun InteractiveMapScreen(
 
         // Controller Hint Bar
         AnimatedVisibility(
-            visible = isControllerActive && !showLeftFilters && !showRightProgress,
+            visible = showHints && !showLeftFilters && !showRightProgress,
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 10.dp)
+                .padding(bottom = 10.dp, start = 10.dp, end = 10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -1875,8 +1956,10 @@ fun InteractiveMapScreen(
                 border = BorderStroke(1.dp, MapPointColors.BorderStrong)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactW) 9.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ControllerHintPill("LS", "Pan")
@@ -1997,17 +2080,29 @@ fun InteractiveMapScreen(
                         }
 
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Centered Vice Header (VI palm logo + Title + Show All / Hide All + Search)
+                            // Centered Vice Header (adapts cleanly for compact 4:3 heights!)
                             Column(
-                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(
+                                    start = if (isCompactW) 14.dp else 18.dp,
+                                    end = if (isCompactW) 14.dp else 18.dp,
+                                    top = if (isCompactH) 10.dp else 14.dp,
+                                    bottom = if (isCompactH) 6.dp else 10.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Image(
                                     painter = rememberAppPainter(game.sidebarLogoRes ?: game.logoRes),
                                     contentDescription = game.title,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.height(if (game.sidebarLogoRes != null) 54.dp else 32.dp)
+                                    modifier = Modifier.height(
+                                        when {
+                                            isCompactH && game.sidebarLogoRes != null -> 34.dp
+                                            isCompactH -> 24.dp
+                                            game.sidebarLogoRes != null -> 54.dp
+                                            else -> 32.dp
+                                        }
+                                    )
                                 )
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
@@ -2305,7 +2400,7 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Right Pull-Out Progress & Jump-To Panel (no Login/Register!)
+        // Right Pull-Out Progress & Jump-To Panel (no Login/Register! Sleek width on both 4:3 & widescreen)
         AnimatedVisibility(
             visible = showRightProgress,
             enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(240, easing = DrawerEase)) + fadeIn(tween(160)),
@@ -2315,7 +2410,7 @@ fun InteractiveMapScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.80f),
+                    .width((screenW * 0.85f).coerceAtMost(380.dp)),
                 color = sidebarBg,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                 shadowElevation = 18.dp

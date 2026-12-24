@@ -35,6 +35,8 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.cordless.mappoint.data.model.AppSettings
+import com.cordless.mappoint.data.model.AspectRatioMode
 import com.cordless.mappoint.data.model.CuratedGameCatalog
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.updater.UpdateUiState
@@ -45,10 +47,13 @@ import com.cordless.mappoint.ui.controller.GamepadButton
 import com.cordless.mappoint.ui.controller.GamepadInputBus
 import com.cordless.mappoint.ui.home.HomeHubScreen
 import com.cordless.mappoint.ui.map.InteractiveMapScreen
+import com.cordless.mappoint.ui.settings.AspectRatioViewport
+import com.cordless.mappoint.ui.settings.SettingsScreen
 import com.cordless.mappoint.ui.theme.MapPointTheme
 import com.cordless.mappoint.ui.updater.UpdaterDialog
 import kotlinx.coroutines.launch
 import java.awt.Color
+import java.awt.GraphicsEnvironment
 import java.awt.RenderingHints
 import java.awt.geom.Area
 import java.awt.geom.Ellipse2D
@@ -61,6 +66,34 @@ private sealed interface DesktopScreen {
     data object Hub : DesktopScreen
     data class MapView(val gameId: String, val openFilters: Boolean) : DesktopScreen
     data class Cheats(val returnTo: DesktopScreen) : DesktopScreen
+    data class Settings(val returnTo: DesktopScreen) : DesktopScreen
+}
+
+private fun computeWindowSizeForAspect(mode: AspectRatioMode): DpSize {
+    val bounds = runCatching {
+        GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    }.getOrNull()
+    val maxW = ((bounds?.width ?: 1600) * 0.92f).toInt().coerceAtLeast(640)
+    val maxH = ((bounds?.height ?: 960) * 0.92f).toInt().coerceAtLeast(480)
+    val ratio = mode.ratio
+    return if (ratio == null) {
+        DpSize(
+            mode.desktopWidthDp.coerceAtMost(maxW).dp,
+            mode.desktopHeightDp.coerceAtMost(maxH).dp
+        )
+    } else {
+        var w = mode.desktopWidthDp.toFloat()
+        var h = mode.desktopHeightDp.toFloat()
+        if (w > maxW) {
+            w = maxW.toFloat()
+            h = w / ratio
+        }
+        if (h > maxH) {
+            h = maxH.toFloat()
+            w = h * ratio
+        }
+        DpSize(w.toInt().dp, h.toInt().dp)
+    }
 }
 
 /**
@@ -99,12 +132,24 @@ private fun createAppWindowIcon(): BitmapPainter {
 
 fun main() = application {
     val prefs = remember { DesktopPreferencesRepository() }
-    val updater = remember { DesktopAppUpdater(currentVersion = "2.0.4") }
+    val updater = remember { DesktopAppUpdater(currentVersion = "2.1.0") }
+    val appSettings by prefs.appSettings.collectAsState(initial = prefs.currentSettings)
     val appIcon = remember { createAppWindowIcon() }
+    val initialSize = remember { computeWindowSizeForAspect(appSettings.aspectRatio) }
     val windowState = rememberWindowState(
-        size = DpSize(1320.dp, 840.dp),
+        size = initialSize,
         position = WindowPosition.Aligned(Alignment.Center)
     )
+
+    var lastAppliedRatio by remember { mutableStateOf(appSettings.aspectRatio) }
+    LaunchedEffect(appSettings.aspectRatio) {
+        if (appSettings.aspectRatio != lastAppliedRatio) {
+            lastAppliedRatio = appSettings.aspectRatio
+            if (windowState.placement == WindowPlacement.Floating) {
+                windowState.size = computeWindowSizeForAspect(appSettings.aspectRatio)
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         XInputControllerPoller.start()
@@ -208,10 +253,13 @@ fun main() = application {
 
         CompositionLocalProvider(LocalDesktopWindowChrome provides chrome) {
             MapPointTheme {
-                DesktopMapPointApp(
-                    preferencesRepository = prefs,
-                    appUpdater = updater
-                )
+                AspectRatioViewport(settings = appSettings) {
+                    DesktopMapPointApp(
+                        preferencesRepository = prefs,
+                        appUpdater = updater,
+                        appSettings = appSettings
+                    )
+                }
             }
         }
     }
@@ -220,7 +268,8 @@ fun main() = application {
 @Composable
 private fun DesktopMapPointApp(
     preferencesRepository: DesktopPreferencesRepository,
-    appUpdater: DesktopAppUpdater
+    appUpdater: DesktopAppUpdater,
+    appSettings: AppSettings
 ) {
     val scope = rememberCoroutineScope()
     val games = CuratedGameCatalog.games
@@ -239,7 +288,20 @@ private fun DesktopMapPointApp(
     var showUpdaterDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        appUpdater.checkForUpdates(silent = true)
+        if (appSettings.autoCheckUpdates) {
+            appUpdater.checkForUpdates(silent = true)
+        }
+    }
+
+    fun openUpdater() {
+        showUpdaterDialog = true
+        val current = appUpdater.state.value
+        if (current !is UpdateUiState.Downloading &&
+            current !is UpdateUiState.ReadyToInstall &&
+            current !is UpdateUiState.UpdateAvailable
+        ) {
+            scope.launch { appUpdater.checkForUpdates(silent = false) }
+        }
     }
 
     AnimatedContent(
@@ -266,6 +328,7 @@ private fun DesktopMapPointApp(
                     lastOpenedGameId = lastOpenedGameId,
                     currentVersion = appUpdater.currentVersion,
                     updateState = updateState,
+                    appSettings = appSettings,
                     isControllerActive = isControllerActive,
                     isInputActive = !showUpdaterDialog,
                     onOpenGame = { game, openFilters ->
@@ -275,15 +338,9 @@ private fun DesktopMapPointApp(
                     onToggleFavorite = { gameId ->
                         scope.launch { preferencesRepository.toggleFavorite(gameId) }
                     },
-                    onOpenUpdater = {
-                        showUpdaterDialog = true
-                        val current = appUpdater.state.value
-                        if (current !is UpdateUiState.Downloading &&
-                            current !is UpdateUiState.ReadyToInstall &&
-                            current !is UpdateUiState.UpdateAvailable
-                        ) {
-                            scope.launch { appUpdater.checkForUpdates(silent = false) }
-                        }
+                    onOpenUpdater = { openUpdater() },
+                    onOpenSettings = {
+                        currentScreen = DesktopScreen.Settings(returnTo = DesktopScreen.Hub)
                     },
                     onOpenCheats = {
                         currentScreen = DesktopScreen.Cheats(returnTo = DesktopScreen.Hub)
@@ -297,6 +354,7 @@ private fun DesktopMapPointApp(
                 InteractiveMapScreen(
                     game = game,
                     filterState = filterState,
+                    appSettings = appSettings,
                     isControllerActive = isControllerActive,
                     isInputActive = !showUpdaterDialog,
                     openFiltersInitially = screen.openFilters,
@@ -310,6 +368,9 @@ private fun DesktopMapPointApp(
                     onOpenCheats = {
                         currentScreen = DesktopScreen.Cheats(returnTo = screen)
                     },
+                    onOpenSettings = {
+                        currentScreen = DesktopScreen.Settings(returnTo = screen)
+                    },
                     onControllerUsed = {}
                 )
             }
@@ -317,6 +378,20 @@ private fun DesktopMapPointApp(
                 CheatsScreen(
                     isControllerActive = isControllerActive,
                     isInputActive = !showUpdaterDialog,
+                    showControllerHints = appSettings.showControllerHints,
+                    onBack = { currentScreen = screen.returnTo }
+                )
+            }
+            is DesktopScreen.Settings -> {
+                SettingsScreen(
+                    settings = appSettings,
+                    currentVersion = appUpdater.currentVersion,
+                    isControllerActive = isControllerActive,
+                    isInputActive = !showUpdaterDialog,
+                    onUpdateSettings = { transform ->
+                        scope.launch { preferencesRepository.updateAppSettings(transform) }
+                    },
+                    onOpenUpdater = { openUpdater() },
                     onBack = { currentScreen = screen.returnTo }
                 )
             }

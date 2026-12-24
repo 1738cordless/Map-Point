@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.cordless.mappoint.data.model.AppSettings
 import com.cordless.mappoint.data.model.SavedGameFilterState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,7 @@ class MapPreferencesRepository(private val context: Context) : PreferencesStore 
 
     private val favoritesKey = stringSetPreferencesKey("favorite_game_ids")
     private val lastGameKey = stringPreferencesKey("last_opened_game_id")
+    private val settingsKey = stringPreferencesKey("app_settings_v1")
 
     private fun filterKey(gameId: String) = stringPreferencesKey("filter_state_$gameId")
 
@@ -33,6 +35,15 @@ class MapPreferencesRepository(private val context: Context) : PreferencesStore 
 
     override val lastOpenedGameId: Flow<String?> = context.mapPointDataStore.data.map { prefs ->
         prefs[lastGameKey]
+    }
+
+    override val appSettings: Flow<AppSettings> = context.mapPointDataStore.data.map { prefs ->
+        val raw = prefs[settingsKey]
+        if (raw.isNullOrBlank()) {
+            AppSettings()
+        } else {
+            runCatching { json.decodeFromString<AppSettings>(raw) }.getOrDefault(AppSettings())
+        }
     }
 
     override fun observeFilterState(gameId: String): Flow<SavedGameFilterState> =
@@ -100,6 +111,15 @@ class MapPreferencesRepository(private val context: Context) : PreferencesStore 
         context.mapPointDataStore.edit { prefs ->
             val current = prefs[favoritesKey] ?: emptySet()
             prefs[favoritesKey] = if (gameId in current) current - gameId else current + gameId
+        }
+    }
+
+    override suspend fun updateAppSettings(transform: (AppSettings) -> AppSettings) {
+        context.mapPointDataStore.edit { prefs ->
+            val current = prefs[settingsKey]?.let {
+                runCatching { json.decodeFromString<AppSettings>(it) }.getOrNull()
+            } ?: AppSettings()
+            prefs[settingsKey] = json.encodeToString(transform(current))
         }
     }
 }
