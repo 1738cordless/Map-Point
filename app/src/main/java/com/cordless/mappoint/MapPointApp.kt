@@ -1,5 +1,6 @@
 package com.cordless.mappoint
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -7,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,6 +32,7 @@ import com.cordless.mappoint.data.model.SavedGameFilterState
 import com.cordless.mappoint.data.repository.MapPreferencesRepository
 import com.cordless.mappoint.data.updater.AppUpdater
 import com.cordless.mappoint.data.updater.UpdateUiState
+import com.cordless.mappoint.platform.LocalPlatformBackHandler
 import com.cordless.mappoint.ui.cheats.CheatsScreen
 import com.cordless.mappoint.ui.home.HomeHubScreen
 import com.cordless.mappoint.ui.map.InteractiveMapScreen
@@ -107,6 +110,11 @@ fun MapPointApp(
         }
     }
 
+    CompositionLocalProvider(
+        LocalPlatformBackHandler provides { enabled, onBack ->
+            BackHandler(enabled = enabled, onBack = onBack)
+        }
+    ) {
     NavHost(
         navController = navController,
         startDestination = "hub",
@@ -239,6 +247,7 @@ fun MapPointApp(
                 }
             )
         }
+    }
     }
 
     if (showUpdaterDialog) {

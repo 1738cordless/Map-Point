@@ -1,6 +1,7 @@
 package com.cordless.mappoint.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -38,3 +39,16 @@ expect fun isDesktopPlatform(): Boolean
 expect fun Modifier.desktopMouseWheelZoom(
     onWheelZoom: (zoomFactor: Float, pointerPosition: Offset) -> Unit
 ): Modifier
+
+/**
+ * Optional Android system Back button / gesture interceptor supplied by `:app` via [androidx.activity.compose.BackHandler].
+ * Lets Android handheld users swipe Back to cleanly fold a marker card or close a drawer without exiting the map.
+ */
+val LocalPlatformBackHandler = staticCompositionLocalOf<@Composable (enabled: Boolean, onBack: () -> Unit) -> Unit> {
+    { _, _ -> }
+}
+
+@Composable
+fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    LocalPlatformBackHandler.current(enabled, onBack)
+}

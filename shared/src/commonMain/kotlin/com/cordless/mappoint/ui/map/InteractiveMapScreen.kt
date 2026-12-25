@@ -1,5 +1,6 @@
 package com.cordless.mappoint.ui.map
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -49,6 +50,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -64,12 +66,14 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -104,17 +108,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import com.cordless.mappoint.platform.DesktopWindowControlButtons
 import com.cordless.mappoint.platform.LocalDesktopWindowChrome
+import com.cordless.mappoint.platform.PlatformBackHandler
 import com.cordless.mappoint.platform.desktopMouseWheelZoom
 import com.cordless.mappoint.platform.rememberAppImageBitmap
 import com.cordless.mappoint.platform.rememberAppPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -137,9 +145,13 @@ import com.cordless.mappoint.ui.controller.GamepadButton
 import com.cordless.mappoint.ui.controller.GamepadInputBus
 import com.cordless.mappoint.ui.theme.MapPointColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -189,6 +201,19 @@ private sealed interface FilterRowEntry {
     }
 }
 
+private enum class ProgressTab(val label: String) {
+    ALL("All"),
+    UNFOUND("Unfound"),
+    FOUND("Found")
+}
+
+private data class QuickAction(
+    val id: String,
+    val label: String,
+    val active: Boolean = false,
+    val onRun: () -> Unit
+)
+
 /**
  * 100% Native 60/120fps MapGenie Tile & Sprite Atlas Map Engine:
  * - Renders bundled genuine MapGenie z=11 base map instantaneously on frame 1, then streams
@@ -214,7 +239,13 @@ fun InteractiveMapScreen(
     onControllerUsed: () -> Unit
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    fun pulseHaptic() {
+        if (appSettings.hapticsEnabled) {
+            runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        }
+    }
     val tileCache = remember { SlippyTileCache() }
     DisposableEffect(tileCache) {
         val unregister = CacheStorageManager.onClearRequested { tileCache.clearMemoryCache() }
@@ -354,10 +385,51 @@ fun InteractiveMapScreen(
     var showLeftFilters by remember { mutableStateOf(openFiltersInitially) }
     var showRightProgress by remember { mutableStateOf(false) }
     var showMapSwitcher by remember { mutableStateOf(false) }
+    var showQuickMenu by remember { mutableStateOf(false) }
+    var cleanHudMode by remember { mutableStateOf(false) }
     var inspectedPin by remember { mutableStateOf<ResolvedPin?>(null) }
     var snappedPin by remember { mutableStateOf<ResolvedPin?>(null) }
     var lightboxUrls by remember { mutableStateOf<List<String>>(emptyList()) }
     var lightboxIndex by remember { mutableIntStateOf(0) }
+
+    // Right Progress Drawer state (All | Unfound | Found + inline search + controller cursor!)
+    var progressTab by remember(game.id) { mutableStateOf(ProgressTab.ALL) }
+    var progressSearch by remember(game.id) { mutableStateOf("") }
+    var progressCursorIndex by remember { mutableIntStateOf(0) }
+    val progressListState = rememberLazyListState()
+
+    val progressPins = remember(visiblePins, foundSet, progressTab, progressSearch) {
+        val pq = progressSearch.trim().lowercase()
+        visiblePins.filter { rp ->
+            val found = rp.pin.id.lowercase() in foundSet
+            val tabOk = when (progressTab) {
+                ProgressTab.ALL -> true
+                ProgressTab.UNFOUND -> !found
+                ProgressTab.FOUND -> found
+            }
+            val searchOk = pq.isEmpty() ||
+                rp.pin.title.lowercase().contains(pq) ||
+                rp.pin.categoryLabel.lowercase().contains(pq) ||
+                rp.pin.region.lowercase().contains(pq)
+            tabOk && searchOk
+        }
+    }
+
+    LaunchedEffect(progressPins.size) {
+        if (progressCursorIndex >= progressPins.size) {
+            progressCursorIndex = (progressPins.size - 1).coerceAtLeast(0)
+        }
+    }
+
+    LaunchedEffect(progressCursorIndex, showRightProgress) {
+        if (showRightProgress && isControllerActive && progressPins.isNotEmpty()) {
+            progressListState.animateScrollToItem(progressCursorIndex.coerceIn(0, progressPins.lastIndex))
+        }
+    }
+
+    // Map Switcher & Quick Menu controller cursors
+    var switcherCursorIndex by remember(game.id) { mutableIntStateOf(0) }
+    var quickMenuCursorIndex by remember { mutableIntStateOf(0) }
 
     // Bumped ONLY when a new async tile finishes decoding on IO thread
     var tileRedrawVersion by remember { mutableIntStateOf(0) }
@@ -368,10 +440,27 @@ fun InteractiveMapScreen(
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember { mutableFloatStateOf(1.0f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var cameraAnimJob by remember { mutableStateOf<Job?>(null) }
+
+    // Intercept Android Back gesture / hardware Back button to close active overlays cleanly layer-by-layer!
+    val hasDismissableOverlay = lightboxUrls.isNotEmpty() || showQuickMenu || showMapSwitcher ||
+        showLeftFilters || showRightProgress || inspectedPin != null || cleanHudMode
+    PlatformBackHandler(enabled = hasDismissableOverlay) {
+        when {
+            lightboxUrls.isNotEmpty() -> lightboxUrls = emptyList()
+            showQuickMenu -> showQuickMenu = false
+            showMapSwitcher -> showMapSwitcher = false
+            showLeftFilters -> showLeftFilters = false
+            showRightProgress -> showRightProgress = false
+            inspectedPin != null -> inspectedPin = null
+            cleanHudMode -> cleanHudMode = false
+        }
+    }
 
     // Tell GamepadInputBus when we are in smooth analog map mode so sticks NEVER emit choppy discrete pulses!
-    DisposableEffect(isInputActive, showLeftFilters, showRightProgress) {
-        GamepadInputBus.analogMapPanActive = isInputActive && !showLeftFilters && !showRightProgress
+    val anyOverlayOpen = showLeftFilters || showRightProgress || showMapSwitcher || showQuickMenu || lightboxUrls.isNotEmpty()
+    DisposableEffect(isInputActive, anyOverlayOpen) {
+        GamepadInputBus.analogMapPanActive = isInputActive && !anyOverlayOpen
         onDispose { GamepadInputBus.analogMapPanActive = false }
     }
 
@@ -433,24 +522,91 @@ fun InteractiveMapScreen(
         return fitZoom to rawPan
     }
 
-    var lastFittedKey by remember { mutableStateOf("") }
-    LaunchedEffect(game.id, activeSubRegion?.id, appSettings.aspectRatio, viewportSize, allResolvedPins.size, baseMapBitmap) {
-        val vw = viewportSize.width.toFloat()
-        val vh = viewportSize.height.toFloat()
-        val fitKey = "${game.id}_${activeSubRegion?.id ?: "main"}_${appSettings.aspectRatio.name}"
-        if (vw > 0f && vh > 0f && lastFittedKey != fitKey) {
-            val (fitZ, fitP) = computeAutoFitCamera(allResolvedPins, vw, vh, baseMapBitmap)
-            zoom = fitZ
-            panOffset = fitP
-            lastFittedKey = fitKey
-        }
-    }
-
     fun clampPan(rawPan: Offset, curZoom: Float, vw: Float, vh: Float, bmp: ImageBitmap?): Offset {
         val (baseW, baseH) = computeMapDims(vw, vh, bmp)
         val maxX = (baseW * curZoom * 0.56f).coerceAtLeast(vw * 0.35f)
         val maxY = (baseH * curZoom * 0.56f).coerceAtLeast(vh * 0.35f)
         return Offset(rawPan.x.coerceIn(-maxX, maxX), rawPan.y.coerceIn(-maxY, maxY))
+    }
+
+    fun animateCameraTo(targetZoom: Float, targetPan: Offset, durationMs: Int = 280) {
+        cameraAnimJob?.cancel()
+        val startZ = zoom
+        val startP = panOffset
+        val endZ = targetZoom.coerceIn(0.65f, maxZoom)
+        val vw = viewportSize.width.toFloat()
+        val vh = viewportSize.height.toFloat()
+        val endP = if (vw > 0f && vh > 0f) clampPan(targetPan, endZ, vw, vh, baseMapBitmap) else targetPan
+        cameraAnimJob = scope.launch {
+            val anim = Animatable(0f)
+            anim.animateTo(1f, animationSpec = tween(durationMs, easing = DrawerEase)) {
+                val t = value
+                zoom = startZ + (endZ - startZ) * t
+                panOffset = Offset(
+                    x = startP.x + (endP.x - startP.x) * t,
+                    y = startP.y + (endP.y - startP.y) * t
+                )
+            }
+        }
+    }
+
+    var lastFittedKey by remember { mutableStateOf("") }
+    LaunchedEffect(game.id, activeSubRegion?.id, appSettings.aspectRatio, viewportSize, allResolvedPins.size, baseMapBitmap) {
+        val vw = viewportSize.width.toFloat()
+        val vh = viewportSize.height.toFloat()
+        val regionKey = activeSubRegion?.id ?: ""
+        val fitKey = "${game.id}_${regionKey.ifBlank { "main" }}_${appSettings.aspectRatio.name}"
+        if (vw > 0f && vh > 0f && lastFittedKey != fitKey) {
+            val canRestore = appSettings.rememberMapCamera &&
+                filterState.savedZoom > 0.1f &&
+                filterState.savedCameraRegionId == regionKey
+            if (canRestore) {
+                val restoredZ = filterState.savedZoom.coerceIn(0.65f, maxZoom)
+                val (baseW, baseH) = computeMapDims(vw, vh, baseMapBitmap)
+                val restoredPan = clampPan(
+                    Offset(
+                        x = -(filterState.savedCenterX - 0.5f) * baseW * restoredZ,
+                        y = -(filterState.savedCenterY - 0.5f) * baseH * restoredZ
+                    ),
+                    restoredZ, vw, vh, baseMapBitmap
+                )
+                zoom = restoredZ
+                panOffset = restoredPan
+            } else {
+                val (fitZ, fitP) = computeAutoFitCamera(allResolvedPins, vw, vh, baseMapBitmap)
+                zoom = fitZ
+                panOffset = fitP
+            }
+            lastFittedKey = fitKey
+        }
+    }
+
+    // Resolution-independent debounced camera persistence so returning from Cheats/Settings/relaunch lands on the exact street!
+    LaunchedEffect(zoom, panOffset, activeSubRegion?.id, appSettings.rememberMapCamera) {
+        if (!appSettings.rememberMapCamera) return@LaunchedEffect
+        val vw = viewportSize.width.toFloat()
+        val vh = viewportSize.height.toFloat()
+        if (vw <= 0f || vh <= 0f || lastFittedKey.isEmpty()) return@LaunchedEffect
+        delay(650L)
+        val (baseW, baseH) = computeMapDims(vw, vh, baseMapBitmap)
+        if (baseW <= 0f || baseH <= 0f || zoom <= 0f) return@LaunchedEffect
+        val centerX = (0.5f - panOffset.x / (baseW * zoom)).coerceIn(0f, 1f)
+        val centerY = (0.5f - panOffset.y / (baseH * zoom)).coerceIn(0f, 1f)
+        val regionKey = activeSubRegion?.id ?: ""
+        val changed = filterState.savedCameraRegionId != regionKey ||
+            abs(filterState.savedCenterX - centerX) > 0.004f ||
+            abs(filterState.savedCenterY - centerY) > 0.004f ||
+            abs(filterState.savedZoom - zoom) > 0.04f
+        if (changed) {
+            onUpdateFilter {
+                it.copy(
+                    savedCenterX = centerX,
+                    savedCenterY = centerY,
+                    savedZoom = zoom,
+                    savedCameraRegionId = regionKey
+                )
+            }
+        }
     }
 
     fun zoomAroundCenter(targetZoom: Float, curZoom: Float, curPan: Offset, vw: Float, vh: Float, bmp: ImageBitmap?): Pair<Float, Offset> {
@@ -493,27 +649,26 @@ fun InteractiveMapScreen(
         val vw = viewportSize.width.toFloat()
         val vh = viewportSize.height.toFloat()
         if (vw <= 0f || vh <= 0f) return
-        val targetZoom = if (game.tileBaseUrl != null) 4.0f else 2.2f
+        val targetZoom = if (hasLiveTiles) 4.2f else 2.2f
         val (baseW, baseH) = computeMapDims(vw, vh, baseMapBitmap)
-        zoom = targetZoom
-        panOffset = clampPan(
-            Offset(
-                x = -(rp.pin.x - 0.5f) * baseW * targetZoom,
-                y = -(rp.pin.y - 0.5f) * baseH * targetZoom
-            ),
-            targetZoom, vw, vh, baseMapBitmap
+        val targetPan = Offset(
+            x = -(rp.pin.x - 0.5f) * baseW * targetZoom,
+            y = -(rp.pin.y - 0.5f) * baseH * targetZoom
         )
+        animateCameraTo(targetZoom, targetPan, durationMs = 300)
         inspectedPin = rp
         showRightProgress = false
         showLeftFilters = false
+        showQuickMenu = false
+        pulseHaptic()
     }
 
     // Silky 60/120fps continuous analog stick + held D-Pad + trigger zoom loop (0% CPU at rest, 0 stutter!)
     val latestPins by rememberUpdatedState(visiblePins)
     val latestBmp by rememberUpdatedState(baseMapBitmap)
     val latestSettings by rememberUpdatedState(appSettings)
-    LaunchedEffect(isInputActive, showLeftFilters, showRightProgress) {
-        if (!isInputActive || showLeftFilters || showRightProgress) return@LaunchedEffect
+    LaunchedEffect(isInputActive, anyOverlayOpen) {
+        if (!isInputActive || anyOverlayOpen) return@LaunchedEffect
         val activeFlow = combine(
             GamepadInputBus.leftStick,
             GamepadInputBus.rightStick,
@@ -525,6 +680,7 @@ fun InteractiveMapScreen(
 
         while (true) {
             activeFlow.first { it }
+            cameraAnimJob?.cancel()
             var lastNanos = 0L
             var lastSnapCheckMs = 0L
             var velX = 0f
@@ -625,21 +781,152 @@ fun InteractiveMapScreen(
         }
     }
 
-    // Hardware button handler (NO choppy 110px D-Pad teleports on map!)
+    // Handheld Quick Command Bar actions (accessible via SELECT button on any controller!)
+    val latestAllPins by rememberUpdatedState(allResolvedPins)
+    val quickActions = remember(
+        game.id,
+        activeSubRegion?.id,
+        game.nightTileBaseUrl,
+        game.subRegions.size,
+        filterState.nightMode,
+        filterState.hideFound,
+        cleanHudMode,
+        onOpenCheats,
+        onOpenSettings
+    ) {
+        buildList {
+            add(QuickAction("filters", "Filters") {
+                showQuickMenu = false
+                cleanHudMode = false
+                showLeftFilters = true
+            })
+            add(QuickAction("locations", "Locations") {
+                showQuickMenu = false
+                cleanHudMode = false
+                showRightProgress = true
+            })
+            if (game.nightTileBaseUrl != null) {
+                add(QuickAction("daynight", if (filterState.nightMode) "Day Map" else "Night Map", active = filterState.nightMode) {
+                    showQuickMenu = false
+                    pulseHaptic()
+                    onUpdateFilter { it.copy(nightMode = !it.nightMode) }
+                })
+            }
+            if (game.id == "gta-6" && onOpenCheats != null) {
+                add(QuickAction("cheats", "VI Cheats") {
+                    showQuickMenu = false
+                    onOpenCheats()
+                })
+            }
+            if (game.subRegions.size > 1) {
+                add(QuickAction("planets", "Switch Map") {
+                    showQuickMenu = false
+                    cleanHudMode = false
+                    switcherCursorIndex = game.subRegions.indexOfFirst { it.id == activeSubRegion?.id }.coerceAtLeast(0)
+                    showMapSwitcher = true
+                })
+            }
+            add(QuickAction("hidefound", "Hide Found", active = filterState.hideFound) {
+                pulseHaptic()
+                onUpdateFilter { it.copy(hideFound = !it.hideFound) }
+            })
+            add(QuickAction("cleanhud", if (cleanHudMode) "Show HUD" else "Clean Map", active = cleanHudMode) {
+                showQuickMenu = false
+                cleanHudMode = !cleanHudMode
+            })
+            add(QuickAction("recenter", "Recenter") {
+                showQuickMenu = false
+                val vw = viewportSize.width.toFloat()
+                val vh = viewportSize.height.toFloat()
+                if (vw > 0f && vh > 0f) {
+                    val (fitZ, fitP) = computeAutoFitCamera(latestAllPins, vw, vh, latestBmp)
+                    animateCameraTo(fitZ, fitP)
+                }
+            })
+            if (onOpenSettings != null) {
+                add(QuickAction("settings", "Settings") {
+                    showQuickMenu = false
+                    onOpenSettings()
+                })
+            }
+        }
+    }
+
+    // Hardware button handler (full controller coverage across Map, Filters, Progress, Map Switcher, Lightbox & Quick Menu!)
     val latestShowLeft by rememberUpdatedState(showLeftFilters)
     val latestShowRight by rememberUpdatedState(showRightProgress)
     val latestShowMapSwitcher by rememberUpdatedState(showMapSwitcher)
+    val latestShowQuickMenu by rememberUpdatedState(showQuickMenu)
+    val latestLightboxUrls by rememberUpdatedState(lightboxUrls)
     val latestLightboxOpen by rememberUpdatedState(lightboxUrls.isNotEmpty())
     val latestInspected by rememberUpdatedState(inspectedPin)
     val latestSnapped by rememberUpdatedState(snappedPin)
     val latestFilterRows by rememberUpdatedState(filterRows)
     val latestCursor by rememberUpdatedState(filterCursorIndex)
     val latestFoundSet by rememberUpdatedState(foundSet)
+    val latestProgressPins by rememberUpdatedState(progressPins)
+    val latestProgressCursor by rememberUpdatedState(progressCursorIndex)
+    val latestProgressTab by rememberUpdatedState(progressTab)
+    val latestSwitcherCursor by rememberUpdatedState(switcherCursorIndex)
+    val latestQuickActions by rememberUpdatedState(quickActions)
+    val latestQuickCursor by rememberUpdatedState(quickMenuCursorIndex)
 
     LaunchedEffect(isInputActive) {
         if (!isInputActive) return@LaunchedEffect
         GamepadInputBus.buttons.collect { btn ->
             when {
+                latestLightboxOpen -> {
+                    val count = latestLightboxUrls.size
+                    when (btn) {
+                        GamepadButton.LEFT, GamepadButton.LB -> if (count > 1) {
+                            lightboxIndex = (lightboxIndex - 1 + count) % count
+                        }
+                        GamepadButton.RIGHT, GamepadButton.RB -> if (count > 1) {
+                            lightboxIndex = (lightboxIndex + 1) % count
+                        }
+                        GamepadButton.B, GamepadButton.A -> lightboxUrls = emptyList()
+                        else -> {}
+                    }
+                }
+
+                latestShowQuickMenu -> {
+                    val actions = latestQuickActions
+                    when (btn) {
+                        GamepadButton.LEFT, GamepadButton.LB -> if (actions.isNotEmpty()) {
+                            quickMenuCursorIndex = (latestQuickCursor - 1 + actions.size) % actions.size
+                        }
+                        GamepadButton.RIGHT, GamepadButton.RB -> if (actions.isNotEmpty()) {
+                            quickMenuCursorIndex = (latestQuickCursor + 1) % actions.size
+                        }
+                        GamepadButton.A -> actions.getOrNull(latestQuickCursor)?.onRun?.invoke()
+                        GamepadButton.B, GamepadButton.SELECT -> showQuickMenu = false
+                        else -> {}
+                    }
+                }
+
+                latestShowMapSwitcher -> {
+                    val regions = game.subRegions
+                    when (btn) {
+                        GamepadButton.UP -> if (regions.isNotEmpty()) {
+                            switcherCursorIndex = (latestSwitcherCursor - 1 + regions.size) % regions.size
+                        }
+                        GamepadButton.DOWN -> if (regions.isNotEmpty()) {
+                            switcherCursorIndex = (latestSwitcherCursor + 1) % regions.size
+                        }
+                        GamepadButton.A -> {
+                            val chosen = regions.getOrNull(latestSwitcherCursor)
+                            if (chosen != null) {
+                                showMapSwitcher = false
+                                inspectedPin = null
+                                pulseHaptic()
+                                onUpdateFilter { it.copy(activeSubRegionId = chosen.id) }
+                            }
+                        }
+                        GamepadButton.B -> showMapSwitcher = false
+                        else -> {}
+                    }
+                }
+
                 latestShowLeft -> {
                     val rows = latestFilterRows
                     fun stepCursor(delta: Int) {
@@ -658,6 +945,7 @@ fun InteractiveMapScreen(
                         GamepadButton.LEFT -> filterCursorCol = 0
                         GamepadButton.RIGHT -> filterCursorCol = 1
                         GamepadButton.A -> {
+                            pulseHaptic()
                             when (val entry = rows.getOrNull(latestCursor)) {
                                 is FilterRowEntry.SectionTitle -> {
                                     collapsedSections = if (entry.title in collapsedSections) {
@@ -677,20 +965,50 @@ fun InteractiveMapScreen(
                         GamepadButton.Y -> {
                             val entry = rows.getOrNull(latestCursor)
                             if (entry is FilterRowEntry.CategoryPair) {
+                                pulseHaptic()
                                 val cell = if (filterCursorCol == 1 && entry.right != null) entry.right else entry.left
                                 onUpdateFilter { it.soloItem(cell.preset.label) }
                             }
                         }
-                        GamepadButton.LB -> onUpdateFilter { it.showAll() }
-                        GamepadButton.RB -> onUpdateFilter { it.hideAll() }
+                        GamepadButton.LB -> { pulseHaptic(); onUpdateFilter { it.showAll() } }
+                        GamepadButton.RB -> { pulseHaptic(); onUpdateFilter { it.hideAll() } }
+                        GamepadButton.SELECT -> { pulseHaptic(); onUpdateFilter { it.copy(hideFound = !it.hideFound) } }
                         GamepadButton.X, GamepadButton.B -> showLeftFilters = false
                         else -> {}
                     }
                 }
 
                 latestShowRight -> {
-                    if (btn == GamepadButton.B || btn == GamepadButton.START) {
-                        showRightProgress = false
+                    val list = latestProgressPins
+                    when (btn) {
+                        GamepadButton.DOWN -> if (list.isNotEmpty()) {
+                            progressCursorIndex = (latestProgressCursor + 1).coerceAtMost(list.lastIndex)
+                        }
+                        GamepadButton.UP -> if (list.isNotEmpty()) {
+                            progressCursorIndex = (latestProgressCursor - 1).coerceAtLeast(0)
+                        }
+                        GamepadButton.LB -> {
+                            val tabs = ProgressTab.entries
+                            progressTab = tabs[(tabs.indexOf(latestProgressTab) - 1 + tabs.size) % tabs.size]
+                            progressCursorIndex = 0
+                        }
+                        GamepadButton.RB -> {
+                            val tabs = ProgressTab.entries
+                            progressTab = tabs[(tabs.indexOf(latestProgressTab) + 1) % tabs.size]
+                            progressCursorIndex = 0
+                        }
+                        GamepadButton.A -> {
+                            list.getOrNull(latestProgressCursor)?.let { jumpToPin(it) }
+                        }
+                        GamepadButton.Y -> {
+                            list.getOrNull(latestProgressCursor)?.let { rp ->
+                                pulseHaptic()
+                                val isFound = rp.pin.id.lowercase() in latestFoundSet
+                                onUpdateFilter { it.setMarkerFound(rp.pin.id, !isFound) }
+                            }
+                        }
+                        GamepadButton.B, GamepadButton.START -> showRightProgress = false
+                        else -> {}
                     }
                 }
 
@@ -700,23 +1018,29 @@ fun InteractiveMapScreen(
                     when (btn) {
                         GamepadButton.X -> {
                             inspectedPin = null
+                            cleanHudMode = false
                             showLeftFilters = true
                         }
                         GamepadButton.START -> {
                             inspectedPin = null
+                            cleanHudMode = false
                             showRightProgress = true
+                        }
+                        GamepadButton.SELECT -> {
+                            quickMenuCursorIndex = 0
+                            showQuickMenu = true
                         }
                         GamepadButton.B -> {
                             when {
-                                latestLightboxOpen -> lightboxUrls = emptyList()
-                                latestShowMapSwitcher -> showMapSwitcher = false
                                 latestInspected != null -> inspectedPin = null
+                                cleanHudMode -> cleanHudMode = false
                                 else -> onBack()
                             }
                         }
                         GamepadButton.A -> {
                             val target = latestInspected ?: latestSnapped
                             if (target != null) {
+                                pulseHaptic()
                                 if (latestInspected?.pin?.id == target.pin.id) {
                                     val isFound = target.pin.id.lowercase() in latestFoundSet
                                     onUpdateFilter { it.setMarkerFound(target.pin.id, !isFound) }
@@ -726,19 +1050,16 @@ fun InteractiveMapScreen(
                             }
                         }
                         GamepadButton.Y -> {
-                            val (fitZ, fitP) = computeAutoFitCamera(allResolvedPins, vw, vh, latestBmp)
-                            zoom = fitZ
-                            panOffset = fitP
+                            val (fitZ, fitP) = computeAutoFitCamera(latestAllPins, vw, vh, latestBmp)
+                            animateCameraTo(fitZ, fitP)
                         }
                         GamepadButton.LB -> {
                             val res = zoomAroundCenter(zoom / 1.4f, zoom, panOffset, vw, vh, latestBmp)
-                            zoom = res.first
-                            panOffset = res.second
+                            animateCameraTo(res.first, res.second, durationMs = 150)
                         }
                         GamepadButton.RB -> {
                             val res = zoomAroundCenter(zoom * 1.4f, zoom, panOffset, vw, vh, latestBmp)
-                            zoom = res.first
-                            panOffset = res.second
+                            animateCameraTo(res.first, res.second, durationMs = 150)
                         }
                         else -> {}
                     }
@@ -786,6 +1107,7 @@ fun InteractiveMapScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .desktopMouseWheelZoom { zoomFactor, pointerPos ->
+                    cameraAnimJob?.cancel()
                     val vw = viewportSize.width.toFloat()
                     val vh = viewportSize.height.toFloat()
                     if (vw > 0f && vh > 0f) {
@@ -806,6 +1128,7 @@ fun InteractiveMapScreen(
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
+                        cameraAnimJob?.cancel()
                         if (snappedPin != null) snappedPin = null
                         val vw = size.width.toFloat()
                         val vh = size.height.toFloat()
@@ -817,6 +1140,7 @@ fun InteractiveMapScreen(
                 .pointerInput(visiblePins, baseMapBitmap, markerScale) {
                     detectTapGestures { tap ->
                         snappedPin = null
+                        showQuickMenu = false
                         val hit = findNearestPin(
                             targetX = tap.x,
                             targetY = tap.y,
@@ -828,11 +1152,15 @@ fun InteractiveMapScreen(
                             curPan = panOffset,
                             curZoom = zoom
                         )
-                        inspectedPin = when {
+                        val next = when {
                             hit == null -> null
                             inspectedPin?.pin?.id == hit.pin.id -> null
                             else -> hit
                         }
+                        if (next?.pin?.id != inspectedPin?.pin?.id && hit != null) {
+                            pulseHaptic()
+                        }
+                        inspectedPin = next
                     }
                 }
         ) {
@@ -1087,18 +1415,23 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Compact Floating Top-Left HUD Island (adapts cleanly to 4:3 & compact displays with zero collision!)
+        // Compact Floating Top-Left HUD Island (adapts cleanly to 4:3 & hides smoothly in Companion Clean Map Mode!)
         val leftHudMaxW = when {
-            isVeryCompactW -> (screenW * 0.50f).coerceAtLeast(160.dp)
-            isCompactW -> (screenW * 0.50f).coerceAtMost(310.dp)
+            isVeryCompactW -> (screenW * 0.48f).coerceAtLeast(148.dp)
+            isCompactW -> (screenW * 0.48f).coerceAtMost(300.dp)
             else -> 420.dp
         }
-        Surface(
+        AnimatedVisibility(
+            visible = !cleanHudMode,
+            enter = fadeIn(tween(160)) + slideInVertically(initialOffsetY = { -it / 2 }, animationSpec = tween(180, easing = DrawerEase)),
+            exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -it / 2 }, animationSpec = tween(140)),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = if (isCompactW) 8.dp else 12.dp, top = if (isCompactH) 8.dp else 10.dp)
-                .widthIn(max = leftHudMaxW),
+        ) {
+        Surface(
+            modifier = Modifier.widthIn(max = leftHudMaxW),
             shape = RoundedCornerShape(14.dp),
             color = MapPointColors.SurfaceDark.copy(alpha = 0.90f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
@@ -1199,13 +1532,19 @@ fun InteractiveMapScreen(
                 }
             }
         }
+        }
 
-        // Compact Floating Top-Right Action Island (Map Switcher, VI Cheats, Progress, Settings, Desktop Controls)
-        Surface(
+        // Compact Floating Top-Right Action Island (Map Switcher, VI Cheats, Progress, Clean Map, Settings, Desktop Controls)
+        AnimatedVisibility(
+            visible = !cleanHudMode,
+            enter = fadeIn(tween(160)) + slideInVertically(initialOffsetY = { -it / 2 }, animationSpec = tween(180, easing = DrawerEase)),
+            exit = fadeOut(tween(120)) + slideOutVertically(targetOffsetY = { -it / 2 }, animationSpec = tween(140)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(end = if (isCompactW) 8.dp else 12.dp, top = if (isCompactH) 8.dp else 10.dp),
+                .padding(end = if (isCompactW) 8.dp else 12.dp, top = if (isCompactH) 8.dp else 10.dp)
+        ) {
+        Surface(
             shape = RoundedCornerShape(14.dp),
             color = MapPointColors.SurfaceDark.copy(alpha = 0.90f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
@@ -1322,6 +1661,25 @@ fun InteractiveMapScreen(
                     )
                 }
 
+                IconButton(
+                    onClick = {
+                        showLeftFilters = false
+                        showRightProgress = false
+                        showMapSwitcher = false
+                        showQuickMenu = false
+                        cleanHudMode = true
+                        pulseHaptic()
+                    },
+                    modifier = Modifier.size(if (isCompactW) 30.dp else 34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VisibilityOff,
+                        contentDescription = "Clean Map Mode",
+                        tint = MapPointColors.InkSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+
                 if (onOpenSettings != null) {
                     IconButton(
                         onClick = onOpenSettings,
@@ -1344,6 +1702,47 @@ fun InteractiveMapScreen(
                             .background(Color.White.copy(alpha = 0.14f))
                     )
                     DesktopWindowControlButtons(chrome = desktopChrome)
+                }
+            }
+        }
+        }
+
+        // Companion / Clean Map Mode restore pill (tiny translucent top-right trigger when HUD is hidden!)
+        AnimatedVisibility(
+            visible = cleanHudMode && !showLeftFilters && !showRightProgress,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(120)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(end = 10.dp, top = 10.dp)
+        ) {
+            Surface(
+                onClick = {
+                    cleanHudMode = false
+                    pulseHaptic()
+                },
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xBD111318),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Visibility,
+                        contentDescription = "Show HUD",
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "HUD",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
                 }
             }
         }
@@ -1393,8 +1792,9 @@ fun InteractiveMapScreen(
                         }
                     }
 
-                    game.subRegions.forEach { region ->
+                    game.subRegions.forEachIndexed { idx, region ->
                         val isCurrent = region.id == activeSubRegion?.id
+                        val isFocused = isControllerActive && idx == switcherCursorIndex
                         val regionPins = remember(game.id, region.id) {
                             NativeMapMarkers.markersFor(game.id, region.id)
                         }
@@ -1405,15 +1805,22 @@ fun InteractiveMapScreen(
                             onClick = {
                                 showMapSwitcher = false
                                 inspectedPin = null
-                                panOffset = Offset.Zero
-                                zoom = 1.0f
+                                pulseHaptic()
                                 onUpdateFilter { it.copy(activeSubRegionId = region.id) }
                             },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isCurrent) game.accentColor.copy(alpha = 0.16f) else MapPointColors.SurfaceElevated,
+                            color = when {
+                                isFocused -> Color(0xFF232836)
+                                isCurrent -> game.accentColor.copy(alpha = 0.16f)
+                                else -> MapPointColors.SurfaceElevated
+                            },
                             border = BorderStroke(
-                                1.dp,
-                                if (isCurrent) game.accentColor else MapPointColors.BorderSubtle
+                                width = if (isFocused) 1.5.dp else 1.dp,
+                                color = when {
+                                    isFocused -> Color.White.copy(alpha = 0.85f)
+                                    isCurrent -> game.accentColor
+                                    else -> MapPointColors.BorderSubtle
+                                }
                             )
                         ) {
                             Row(
@@ -1475,24 +1882,26 @@ fun InteractiveMapScreen(
         }
 
         // Bottom-Right MapGenie Controls: Day | Night Toggle (for GTA VI) + Zoom +/- + Recenter
-        if (!showLeftFilters && !showRightProgress) {
+        AnimatedVisibility(
+            visible = !cleanHudMode && !showLeftFilters && !showRightProgress,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(120)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(end = if (isCompactW) 10.dp else 14.dp, bottom = if (showHints || showQuickMenu) 54.dp else 14.dp)
+        ) {
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(end = if (isCompactW) 10.dp else 14.dp, bottom = if (showHints) 54.dp else 14.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 8.dp)
             ) {
                 MapControlButton(Icons.Rounded.Add, "Zoom In") {
                     val res = zoomAroundCenter(zoom * 1.45f, zoom, panOffset, viewportSize.width.toFloat(), viewportSize.height.toFloat(), baseMapBitmap)
-                    zoom = res.first
-                    panOffset = res.second
+                    animateCameraTo(res.first, res.second, durationMs = 150)
                 }
                 MapControlButton(Icons.Rounded.Remove, "Zoom Out") {
                     val res = zoomAroundCenter(zoom / 1.45f, zoom, panOffset, viewportSize.width.toFloat(), viewportSize.height.toFloat(), baseMapBitmap)
-                    zoom = res.first
-                    panOffset = res.second
+                    animateCameraTo(res.first, res.second, durationMs = 150)
                 }
                 MapControlButton(Icons.Rounded.MyLocation, "Recenter") {
                     val (fitZ, fitP) = computeAutoFitCamera(
@@ -1501,8 +1910,7 @@ fun InteractiveMapScreen(
                         viewportSize.height.toFloat(),
                         baseMapBitmap
                     )
-                    zoom = fitZ
-                    panOffset = fitP
+                    animateCameraTo(fitZ, fitP, durationMs = 280)
                 }
 
                 // Authentic GTA VI MapGenie Day | Night pill toggle
@@ -1937,7 +2345,10 @@ fun InteractiveMapScreen(
 
                         // Sleek compact Mark as Found button
                         Button(
-                            onClick = { onUpdateFilter { it.setMarkerFound(rp.pin.id, !isFound) } },
+                            onClick = {
+                                pulseHaptic()
+                                onUpdateFilter { it.setMarkerFound(rp.pin.id, !isFound) }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(34.dp),
@@ -2027,9 +2438,71 @@ fun InteractiveMapScreen(
             }
         }
 
+        // Handheld Quick Command Bar (toggled by SELECT button — gives 100% gamepad access to Day/Night, Cheats, Planets, Hide Found, Clean Map & Settings!)
+        AnimatedVisibility(
+            visible = showQuickMenu && !showLeftFilters && !showRightProgress,
+            enter = fadeIn(tween(140)) + slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(170, easing = DrawerEase)),
+            exit = fadeOut(tween(110)) + slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = tween(130)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 10.dp, start = 10.dp, end = 10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFA111318),
+                border = BorderStroke(1.dp, Color(0xFF2F3544)),
+                shadowElevation = 14.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    quickActions.forEachIndexed { idx, action ->
+                        val isFocused = idx == quickMenuCursorIndex
+                        Surface(
+                            onClick = {
+                                quickMenuCursorIndex = idx
+                                action.onRun()
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = when {
+                                isFocused -> Color(0xFFF3F5F9)
+                                action.active -> MapPointColors.SuccessGreen.copy(alpha = 0.16f)
+                                else -> Color(0xFF1B1F29)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    isFocused -> Color.White
+                                    action.active -> MapPointColors.SuccessGreen.copy(alpha = 0.5f)
+                                    else -> Color(0xFF2B303D)
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = action.label,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                                color = when {
+                                    isFocused -> Color(0xFF0A0B0E)
+                                    action.active -> MapPointColors.SuccessGreen
+                                    else -> Color(0xFFECEFF4)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Controller Hint Bar
         AnimatedVisibility(
-            visible = showHints && !showLeftFilters && !showRightProgress,
+            visible = showHints && !cleanHudMode && !showQuickMenu && !showLeftFilters && !showRightProgress,
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(120)),
             modifier = Modifier
@@ -2061,6 +2534,7 @@ fun InteractiveMapScreen(
                         MapPointColors.AmberAccent
                     )
                     ControllerHintPill("X", "Filters", MapPointColors.AmberAccent)
+                    ControllerHintPill("SEL", "Menu")
                     ControllerHintPill("B", if (inspectedPin != null) "Hide" else "Hub")
                 }
             }
@@ -2297,28 +2771,60 @@ fun InteractiveMapScreen(
                                     }
                                 }
 
-                                // MapGenie full-pill Search... bar
+                                // Sleek compact 36dp pill Search bar (maximizes category scroll space on 4:3 handhelds!)
                                 var localSearch by remember(filterState.searchQuery) { mutableStateOf(filterState.searchQuery) }
-                                OutlinedTextField(
-                                    value = localSearch,
-                                    onValueChange = { v ->
-                                        localSearch = v
-                                        onUpdateFilter { it.copy(searchQuery = v) }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text("Search...", color = Color(0xFFFFFAFA).copy(alpha = 0.65f), fontSize = 13.sp) },
-                                    trailingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFFFFFAFA).copy(alpha = 0.85f), modifier = Modifier.size(18.dp)) },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(24.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFFFFFAFA).copy(alpha = 0.72f),
-                                        unfocusedBorderColor = Color(0xFFFFFAFA).copy(alpha = 0.45f),
-                                        focusedContainerColor = Color.Black.copy(alpha = 0.14f),
-                                        unfocusedContainerColor = Color.Black.copy(alpha = 0.10f),
-                                        focusedTextColor = Color(0xFFFFFAFA),
-                                        unfocusedTextColor = Color(0xFFFFFAFA)
-                                    )
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(36.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color.Black.copy(alpha = 0.16f))
+                                        .border(1.dp, Color(0xFFFFFAFA).copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                        if (localSearch.isEmpty()) {
+                                            Text(
+                                                text = "Search categories…",
+                                                color = Color(0xFFFFFAFA).copy(alpha = 0.62f),
+                                                fontSize = 12.5.sp
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = localSearch,
+                                            onValueChange = { v ->
+                                                localSearch = v
+                                                onUpdateFilter { it.copy(searchQuery = v) }
+                                            },
+                                            singleLine = true,
+                                            textStyle = TextStyle(color = Color(0xFFFFFAFA), fontSize = 12.5.sp),
+                                            cursorBrush = SolidColor(Color(0xFFFFFAFA)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    if (localSearch.isNotEmpty()) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear search",
+                                            tint = Color(0xFFFFFAFA).copy(alpha = 0.85f),
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable {
+                                                    localSearch = ""
+                                                    onUpdateFilter { it.copy(searchQuery = "") }
+                                                }
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFFAFA).copy(alpha = 0.80f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
 
                                 // Compact Found + Hide Found strip
                                 Row(
@@ -2479,13 +2985,15 @@ fun InteractiveMapScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(Color.Black.copy(alpha = 0.22f))
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     ControllerHintPill("A", "Toggle", Color.White)
                                     ControllerHintPill("Y", "Only")
                                     ControllerHintPill("LB", "All")
                                     ControllerHintPill("RB", "None")
+                                    ControllerHintPill("SEL", "Found")
                                 }
                             }
                         }
@@ -2495,7 +3003,7 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Right Pull-Out Progress & Jump-To Panel (no Login/Register! Sleek width on both 4:3 & widescreen)
+        // Right Pull-Out Progress & Locations Panel (full controller support, All/Unfound/Found tabs + inline search!)
         AnimatedVisibility(
             visible = showRightProgress,
             enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(240, easing = DrawerEase)) + fadeIn(tween(160)),
@@ -2515,44 +3023,140 @@ fun InteractiveMapScreen(
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, top = if (isCompactH) 10.dp else 14.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column {
-                            Text("Progress & Locations", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                            Text("Tap any location to jump directly to it", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.65f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Progress & Locations",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "$foundCount / ${allResolvedPins.size} found · ${progressPins.size} shown",
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.68f)
+                                )
+                            }
+                            IconButton(onClick = { showRightProgress = false }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
                         }
-                        IconButton(onClick = { showRightProgress = false }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(CircleShape),
+                            color = MapPointColors.SuccessGreen,
+                            trackColor = Color.Black.copy(alpha = 0.3f)
+                        )
+
+                        // All | Unfound | Found segmented tabs
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ProgressTab.entries.forEach { tab ->
+                                val selected = progressTab == tab
+                                Surface(
+                                    onClick = {
+                                        progressTab = tab
+                                        progressCursorIndex = 0
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) Color.White else Color.Black.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.14f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = tab.label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color(0xFF0A0B0E) else Color.White.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Compact 34dp inline search input
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.22f))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (progressSearch.isEmpty()) {
+                                    Text("Filter locations…", fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f))
+                                }
+                                BasicTextField(
+                                    value = progressSearch,
+                                    onValueChange = {
+                                        progressSearch = it
+                                        progressCursorIndex = 0
+                                    },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
+                                    cursorBrush = SolidColor(Color.White),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (progressSearch.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear",
+                                    tint = Color.White.copy(alpha = 0.75f),
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { progressSearch = "" }
+                                )
+                            }
                         }
                     }
 
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = MapPointColors.SuccessGreen,
-                        trackColor = Color.Black.copy(alpha = 0.3f)
-                    )
-
                     LazyColumn(
+                        state = progressListState,
                         modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        itemsIndexed(visiblePins, key = { _, rp -> rp.pin.id }) { _, rp ->
+                        itemsIndexed(progressPins, key = { _, rp -> rp.pin.id }) { idx, rp ->
                             val isFound = rp.pin.id.lowercase() in foundSet
+                            val isFocused = isControllerActive && idx == progressCursorIndex
                             Surface(
-                                onClick = { jumpToPin(rp) },
+                                onClick = {
+                                    progressCursorIndex = idx
+                                    jumpToPin(rp)
+                                },
                                 shape = RoundedCornerShape(9.dp),
-                                color = Color.Black.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                                color = if (isFocused) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.22f),
+                                border = BorderStroke(
+                                    width = if (isFocused) 1.5.dp else 1.dp,
+                                    color = if (isFocused) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f)
+                                )
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -2586,14 +3190,43 @@ fun InteractiveMapScreen(
                                             text = "${rp.pin.categoryLabel} · ${rp.pin.region}",
                                             fontSize = 11.sp,
                                             color = Color.White.copy(alpha = 0.6f),
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (isFound) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MapPointColors.SuccessGreen, modifier = Modifier.size(16.dp))
+                                    IconButton(
+                                        onClick = {
+                                            pulseHaptic()
+                                            onUpdateFilter { it.setMarkerFound(rp.pin.id, !isFound) }
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = if (isFound) "Unmark Found" else "Mark Found",
+                                            tint = if (isFound) MapPointColors.SuccessGreen else Color.White.copy(alpha = 0.25f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (isControllerActive) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.Black.copy(alpha = 0.22f))
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ControllerHintPill("A", "Jump", Color.White)
+                            ControllerHintPill("Y", "Found")
+                            ControllerHintPill("LB/RB", "Tab")
+                            ControllerHintPill("B", "Close")
                         }
                     }
                 }

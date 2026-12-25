@@ -72,6 +72,10 @@ data class SavedGameFilterState(
     val foundMarkers: List<String> = emptyList(),
     val nightMode: Boolean = false,
     val activeSubRegionId: String = "",
+    val savedCenterX: Float = 0.5f,
+    val savedCenterY: Float = 0.5f,
+    val savedZoom: Float = 0f,
+    val savedCameraRegionId: String = "",
     val savedWebStorageJson: String = "",
     val lastUrl: String = "",
     val lastOpenedEpochMs: Long = 0L

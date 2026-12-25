@@ -1,6 +1,6 @@
 # Map Point
 
-![Version](https://img.shields.io/badge/version-v2.1.1-E2B44D?style=flat-square)
+![Version](https://img.shields.io/badge/version-v2.2.0-E2B44D?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20%7C%20Windows%2010%2F11-34C77B?style=flat-square)
 ![Input](https://img.shields.io/badge/input-Controller%20%7C%20Touch%20%7C%20Mouse%20%26%20KB-5C8CE6?style=flat-square)
 ![Built With](https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Compose%20Multiplatform-7F52FF?style=flat-square)
@@ -9,7 +9,7 @@
 
 ---
 
-## Curated Games (`v2.1.1` — 10 Titles)
+## Curated Games (`v2.2.0` — 10 Titles)
 
 | Game | Interactive Region | Markers |
 | :--- | :--- | :---: |
@@ -38,10 +38,11 @@
 - **Reference Photos & Persistent Found Tracking:** Click any marker to view in-game reference photos (with full-screen HD lightbox viewer) and mark collectibles as **Found** — saved locally across relaunches on both Windows and Android.
 - **Multi-Map Switchers & Game Extras:** Switch seamlessly between planets in **Borderlands 3** and districts in **Dying Light**, toggle **Day / Night** in **GTA VI**, and browse the built-in **GTA VI Cheat Codex** right from the Leonida map.
 
-### First-Class Controller, Touch & Mouse Support
-- **Android Handhelds & Touch:** Smooth pinch-to-zoom, direct marker tapping, and zero-stutter Left Stick / D-Pad panning + trigger zoom.
-- **Windows Native `.exe`:** Frameless dark window chrome with Fullscreen ↔ Windowed toggle, cursor-centered scroll-wheel zoom, keyboard shortcuts, and native 60Hz **XInput** controller support (Xbox, ROG Ally, Legion Go, 8BitDo).
-- **Display & Settings (`4:3` Ready):** Full built-in Settings screen supporting **Aspect Ratio** modes (`Auto`, `4:3`, `3:2`, `16:10`, `16:9`), **UI Scale** (`Compact`, `Standard`, `Large`), Android screen orientation lock, marker icon sizing, region label toggle, pan/zoom sensitivity, right-stick zoom invert, controller hint toggle, and one-click tile/photo cache clearing.
+### First-Class Handheld, Dual-Screen, Controller, Touch & Mouse Support
+- **Handheld & Dual-Screen Companion Mode:** Built for single-screen and dual-screen handhelds (Retroid Pocket Duo 4:3 bottom screen, Odin, Anbernic, ROG Ally, Legion Go) with automatic **Touch ↔ Controller** mode switching, **Immersive Fullscreen**, **Keep Screen Awake**, **Clean Map / Hide HUD** toggle, **Unfoldable Marker Cards** (tap icon to unfold details, tap again to fold cleanly), **Remember Map Position**, smooth animated camera fly-to, tactile haptics, and configurable **Stick Deadzone** (`10%`–`25%`).
+- **100% Controller Coverage:** Every screen, drawer, popover, and lightbox works end-to-end with a gamepad — including the `SELECT` **Handheld Quick Command Bar** (Day/Night, VI Cheats, Planet Switcher, Hide Found, Clean Map, Recenter, Settings) and `Progress & Locations` `All / Unfound / Found` tabs.
+- **Windows Native `.exe`:** Frameless dark window chrome with Fullscreen ↔ Windowed toggle, cursor-centered scroll-wheel zoom, keyboard shortcuts, and native 60Hz **XInput** controller support.
+- **Display & Settings (`4:3` Ready):** Full built-in Settings screen supporting **Aspect Ratio** modes (`Auto`, `4:3`, `3:2`, `16:10`, `16:9`), **UI Scale** (`Compact`, `Standard`, `Large`), Android screen orientation lock, marker icon sizing, region label toggle, pan/zoom sensitivity, stick deadzone, right-stick zoom invert, controller hint toggle, and one-click tile/photo cache clearing.
 
 ### Built-In GitHub Releases Updater
 - Automatically checks `1738cordless/Map-Point` GitHub Releases on launch and on demand from the version pill, displaying release notes, version diff, live download progress, and native updates.

@@ -96,15 +96,23 @@ private fun formatSensitivity(v: Float): String = when {
     else -> "1.6×"
 }
 
+private val DeadzoneSteps = listOf(0.10f, 0.16f, 0.20f, 0.25f)
+private fun formatDeadzone(v: Float): String = "${(v * 100f).toInt()}%"
+
 private enum class SettingRowId {
     ASPECT_RATIO,
     UI_SCALE,
     ORIENTATION,
+    IMMERSIVE_FULLSCREEN,
+    KEEP_SCREEN_ON,
     MARKER_SIZE,
     REGION_LABELS,
+    REMEMBER_CAMERA,
     PAN_SENSITIVITY,
     ZOOM_SENSITIVITY,
+    STICK_DEADZONE,
     INVERT_RS_ZOOM,
+    HAPTICS,
     CONTROLLER_HINTS,
     CLEAR_CACHE,
     AUTO_UPDATES,
@@ -150,17 +158,24 @@ fun SettingsScreen(
             add(SettingsItem.RowItem(SettingRowId.ASPECT_RATIO))
             add(SettingsItem.RowItem(SettingRowId.UI_SCALE, isLastInSection = isDesktop))
             if (!isDesktop) {
-                add(SettingsItem.RowItem(SettingRowId.ORIENTATION, isLastInSection = true))
+                add(SettingsItem.RowItem(SettingRowId.ORIENTATION))
+                add(SettingsItem.RowItem(SettingRowId.IMMERSIVE_FULLSCREEN))
+                add(SettingsItem.RowItem(SettingRowId.KEEP_SCREEN_ON, isLastInSection = true))
             }
 
             add(SettingsItem.Section("Map"))
             add(SettingsItem.RowItem(SettingRowId.MARKER_SIZE))
-            add(SettingsItem.RowItem(SettingRowId.REGION_LABELS, isLastInSection = true))
+            add(SettingsItem.RowItem(SettingRowId.REGION_LABELS))
+            add(SettingsItem.RowItem(SettingRowId.REMEMBER_CAMERA, isLastInSection = true))
 
             add(SettingsItem.Section("Controls"))
             add(SettingsItem.RowItem(SettingRowId.PAN_SENSITIVITY))
             add(SettingsItem.RowItem(SettingRowId.ZOOM_SENSITIVITY))
+            add(SettingsItem.RowItem(SettingRowId.STICK_DEADZONE))
             add(SettingsItem.RowItem(SettingRowId.INVERT_RS_ZOOM))
+            if (!isDesktop) {
+                add(SettingsItem.RowItem(SettingRowId.HAPTICS))
+            }
             add(SettingsItem.RowItem(SettingRowId.CONTROLLER_HINTS, isLastInSection = true))
 
             add(SettingsItem.Section("Storage & Updates"))
@@ -201,6 +216,12 @@ fun SettingsScreen(
                 val next = all[(all.indexOf(settings.orientation) + delta + all.size) % all.size]
                 onUpdateSettings { it.copy(orientation = next) }
             }
+            SettingRowId.IMMERSIVE_FULLSCREEN -> {
+                onUpdateSettings { it.copy(immersiveFullscreen = !it.immersiveFullscreen) }
+            }
+            SettingRowId.KEEP_SCREEN_ON -> {
+                onUpdateSettings { it.copy(keepScreenOn = !it.keepScreenOn) }
+            }
             SettingRowId.MARKER_SIZE -> {
                 val all = MarkerSizeMode.entries
                 val next = all[(all.indexOf(settings.markerSize) + delta + all.size) % all.size]
@@ -208,6 +229,9 @@ fun SettingsScreen(
             }
             SettingRowId.REGION_LABELS -> {
                 onUpdateSettings { it.copy(showRegionLabels = !it.showRegionLabels) }
+            }
+            SettingRowId.REMEMBER_CAMERA -> {
+                onUpdateSettings { it.copy(rememberMapCamera = !it.rememberMapCamera) }
             }
             SettingRowId.PAN_SENSITIVITY -> {
                 val curIdx = SensitivitySteps.indexOfFirst { kotlin.math.abs(it - settings.panSensitivity) < 0.08f }
@@ -221,8 +245,17 @@ fun SettingsScreen(
                 val next = SensitivitySteps[(curIdx + delta + SensitivitySteps.size) % SensitivitySteps.size]
                 onUpdateSettings { it.copy(zoomSensitivity = next) }
             }
+            SettingRowId.STICK_DEADZONE -> {
+                val curIdx = DeadzoneSteps.indexOfFirst { kotlin.math.abs(it - settings.stickDeadzone) < 0.03f }
+                    .let { if (it < 0) 1 else it }
+                val next = DeadzoneSteps[(curIdx + delta + DeadzoneSteps.size) % DeadzoneSteps.size]
+                onUpdateSettings { it.copy(stickDeadzone = next) }
+            }
             SettingRowId.INVERT_RS_ZOOM -> {
                 onUpdateSettings { it.copy(invertRightStickZoom = !it.invertRightStickZoom) }
+            }
+            SettingRowId.HAPTICS -> {
+                onUpdateSettings { it.copy(hapticsEnabled = !it.hapticsEnabled) }
             }
             SettingRowId.CONTROLLER_HINTS -> {
                 onUpdateSettings { it.copy(showControllerHints = !it.showControllerHints) }
@@ -454,6 +487,30 @@ fun SettingsScreen(
                                         )
                                     }
 
+                                    SettingRowId.IMMERSIVE_FULLSCREEN -> {
+                                        ToggleSettingRow(
+                                            title = "Immersive Fullscreen",
+                                            subtitle = "Hide Android status & navigation bars for edge-to-edge 4:3 & widescreen play",
+                                            checked = settings.immersiveFullscreen,
+                                            onToggle = { checked ->
+                                                focusedIndex = index
+                                                onUpdateSettings { it.copy(immersiveFullscreen = checked) }
+                                            }
+                                        )
+                                    }
+
+                                    SettingRowId.KEEP_SCREEN_ON -> {
+                                        ToggleSettingRow(
+                                            title = "Keep Screen Awake",
+                                            subtitle = "Prevent your handheld or companion bottom screen from dimming while playing",
+                                            checked = settings.keepScreenOn,
+                                            onToggle = { checked ->
+                                                focusedIndex = index
+                                                onUpdateSettings { it.copy(keepScreenOn = checked) }
+                                            }
+                                        )
+                                    }
+
                                     SettingRowId.MARKER_SIZE -> {
                                         SegmentedSettingRow(
                                             title = "Marker Icon Size",
@@ -476,6 +533,18 @@ fun SettingsScreen(
                                             onToggle = { checked ->
                                                 focusedIndex = index
                                                 onUpdateSettings { it.copy(showRegionLabels = checked) }
+                                            }
+                                        )
+                                    }
+
+                                    SettingRowId.REMEMBER_CAMERA -> {
+                                        ToggleSettingRow(
+                                            title = "Remember Map Position",
+                                            subtitle = "Restore your exact zoom level and neighborhood when returning to a map",
+                                            checked = settings.rememberMapCamera,
+                                            onToggle = { checked ->
+                                                focusedIndex = index
+                                                onUpdateSettings { it.copy(rememberMapCamera = checked) }
                                             }
                                         )
                                     }
@@ -508,6 +577,20 @@ fun SettingsScreen(
                                         )
                                     }
 
+                                    SettingRowId.STICK_DEADZONE -> {
+                                        SegmentedSettingRow(
+                                            title = "Stick Deadzone",
+                                            subtitle = "Eliminate thumbstick drift on handheld controllers",
+                                            options = DeadzoneSteps.map { it to formatDeadzone(it) },
+                                            selected = DeadzoneSteps.minByOrNull { kotlin.math.abs(it - settings.stickDeadzone) } ?: 0.16f,
+                                            isWide = isWide,
+                                            onSelect = { v ->
+                                                focusedIndex = index
+                                                onUpdateSettings { it.copy(stickDeadzone = v) }
+                                            }
+                                        )
+                                    }
+
                                     SettingRowId.INVERT_RS_ZOOM -> {
                                         ToggleSettingRow(
                                             title = "Invert Right-Stick Zoom",
@@ -516,6 +599,18 @@ fun SettingsScreen(
                                             onToggle = { checked ->
                                                 focusedIndex = index
                                                 onUpdateSettings { it.copy(invertRightStickZoom = checked) }
+                                            }
+                                        )
+                                    }
+
+                                    SettingRowId.HAPTICS -> {
+                                        ToggleSettingRow(
+                                            title = "Haptic Feedback",
+                                            subtitle = "Subtle tactile click when marking Found, toggling filters, or unfolding cards",
+                                            checked = settings.hapticsEnabled,
+                                            onToggle = { checked ->
+                                                focusedIndex = index
+                                                onUpdateSettings { it.copy(hapticsEnabled = checked) }
                                             }
                                         )
                                     }

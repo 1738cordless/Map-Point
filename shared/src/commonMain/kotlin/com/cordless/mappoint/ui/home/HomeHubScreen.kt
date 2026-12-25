@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import com.cordless.mappoint.platform.DesktopWindowControlButtons
 import com.cordless.mappoint.platform.LocalDesktopWindowChrome
+import com.cordless.mappoint.platform.PlatformBackHandler
 import com.cordless.mappoint.platform.rememberAppPainter
 import com.cordless.mappoint.ui.theme.MapPointLogo
 import androidx.compose.ui.text.font.FontWeight
@@ -137,6 +138,10 @@ fun HomeHubScreen(
 
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    PlatformBackHandler(enabled = searchVisible) {
+        searchVisible = false
+        searchQuery = ""
+    }
     var sortMode by remember { mutableStateOf("curated") }
     val gridState = rememberLazyGridState()
 
@@ -224,7 +229,7 @@ fun HomeHubScreen(
                 GamepadButton.A -> onOpenGame(latestActiveGame, false)
                 GamepadButton.X -> onOpenGame(latestActiveGame, true)
                 GamepadButton.Y -> onOpenUpdater()
-                GamepadButton.START -> onOpenSettings()
+                GamepadButton.START, GamepadButton.SELECT -> onOpenSettings()
                 GamepadButton.RB -> onToggleFavorite(latestActiveGame.id)
                 GamepadButton.B -> {
                     if (searchVisible) {
@@ -403,6 +408,7 @@ fun HomeHubScreen(
                         game = activeGame,
                         filterState = filterStates[activeGame.id],
                         isFavorite = activeGame.id in favoriteIds,
+                        isLastPlayed = activeGame.id == lastOpenedGameId,
                         bannerHeight = heroHeight,
                         isCompact = isCompactHeight || isNarrowWidth,
                         onLaunchMap = { onOpenGame(activeGame, false) },
@@ -521,6 +527,7 @@ private fun SpotlightHeroBanner(
     game: GameMapEntry,
     filterState: SavedGameFilterState?,
     isFavorite: Boolean,
+    isLastPlayed: Boolean = false,
     bannerHeight: androidx.compose.ui.unit.Dp = 224.dp,
     isCompact: Boolean = false,
     onLaunchMap: () -> Unit,
@@ -580,11 +587,31 @@ private fun SpotlightHeroBanner(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(13.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(if (isCompact) 10.dp else 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (isLastPlayed && target.id == game.id) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFF3F5F9)
+                            ) {
+                                Text(
+                                    text = "CONTINUE",
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    color = MapPointColors.Obsidian
+                                )
+                            }
+                        }
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MapPointColors.Obsidian.copy(alpha = 0.80f),
@@ -732,6 +759,7 @@ private fun GameAtlasCard(
         label = "cBorderC"
     )
 
+    val totalPins = remember(game.id) { NativeMapMarkers.markersFor(game.id).size }
     val foundCount = filterState?.foundCount ?: 0
     val savedSummary = filterState?.summaryLabel()
 
@@ -866,19 +894,24 @@ private fun GameAtlasCard(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = game.regionName,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MapPointColors.InkSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
                 Text(
-                    text = "${game.categories.size} categories",
+                    text = if (totalPins > 0) "$totalPins pins" else "${game.categories.size} cats",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MapPointColors.InkMuted
+                    color = MapPointColors.InkMuted,
+                    maxLines = 1
                 )
             }
         }

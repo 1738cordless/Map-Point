@@ -132,7 +132,7 @@ private fun createAppWindowIcon(): BitmapPainter {
 
 fun main() = application {
     val prefs = remember { DesktopPreferencesRepository() }
-    val updater = remember { DesktopAppUpdater(currentVersion = "2.1.1") }
+    val updater = remember { DesktopAppUpdater(currentVersion = "2.2.0") }
     val appSettings by prefs.appSettings.collectAsState(initial = prefs.currentSettings)
     val appIcon = remember { createAppWindowIcon() }
     val initialSize = remember { computeWindowSizeForAspect(appSettings.aspectRatio) }
@@ -140,6 +140,10 @@ fun main() = application {
         size = initialSize,
         position = WindowPosition.Aligned(Alignment.Center)
     )
+
+    LaunchedEffect(appSettings.stickDeadzone) {
+        GamepadInputBus.stickDeadzone = appSettings.stickDeadzone
+    }
 
     var lastAppliedRatio by remember { mutableStateOf(appSettings.aspectRatio) }
     LaunchedEffect(appSettings.aspectRatio) {

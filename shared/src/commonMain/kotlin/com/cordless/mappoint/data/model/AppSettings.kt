@@ -48,6 +48,11 @@ data class AppSettings(
     val showControllerHints: Boolean = true,
     val panSensitivity: Float = 1.0f,
     val zoomSensitivity: Float = 1.0f,
+    val stickDeadzone: Float = 0.16f,
     val invertRightStickZoom: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val immersiveFullscreen: Boolean = true,
+    val rememberMapCamera: Boolean = true,
+    val hapticsEnabled: Boolean = true,
     val autoCheckUpdates: Boolean = true
 )

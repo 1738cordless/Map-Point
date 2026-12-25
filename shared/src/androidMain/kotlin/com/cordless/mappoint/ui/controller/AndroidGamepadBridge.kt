@@ -74,6 +74,7 @@ object AndroidGamepadBridge {
             KeyEvent.KEYCODE_BUTTON_L1 -> GamepadButton.LB
             KeyEvent.KEYCODE_BUTTON_R1 -> GamepadButton.RB
             KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> GamepadButton.START
+            KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadButton.SELECT
             else -> null
         } ?: return false
 
@@ -127,12 +128,11 @@ object AndroidGamepadBridge {
             (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         if (!isJoy || ev.action != MotionEvent.ACTION_MOVE) return false
 
-        GamepadInputBus.setControllerActive(true)
-
-        val lx = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_X), 0.14f)
-        val ly = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_Y), 0.14f)
-        val rx = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_Z), 0.16f)
-        val ry = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_RZ), 0.16f)
+        val dz = GamepadInputBus.stickDeadzone.coerceIn(0.08f, 0.30f)
+        val lx = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_X), dz)
+        val ly = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_Y), dz)
+        val rx = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_Z), (dz + 0.02f).coerceAtMost(0.32f))
+        val ry = GamepadInputBus.deadzone(ev.getAxisValue(MotionEvent.AXIS_RZ), (dz + 0.02f).coerceAtMost(0.32f))
 
         val lTrig = maxOf(
             ev.getAxisValue(MotionEvent.AXIS_LTRIGGER),
@@ -142,13 +142,20 @@ object AndroidGamepadBridge {
             ev.getAxisValue(MotionEvent.AXIS_RTRIGGER),
             ev.getAxisValue(MotionEvent.AXIS_GAS)
         )
+        val trigZoom = GamepadInputBus.deadzone(rTrig - lTrig, 0.10f)
+        val hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
+
+        // Only flip into controller mode when an actual non-zero stick/trigger/hat movement occurs
+        // (avoids noisy idle joystick motion events hijacking touch mode on dual-screen handhelds!)
+        if (abs(lx) > 0f || abs(ly) > 0f || abs(rx) > 0f || abs(ry) > 0f || abs(trigZoom) > 0f || abs(hatX) > 0.5f || abs(hatY) > 0.5f) {
+            GamepadInputBus.setControllerActive(true)
+        }
 
         GamepadInputBus.updateLeftStick(Offset(lx, ly))
         GamepadInputBus.updateRightStick(Offset(rx, ry))
-        GamepadInputBus.updateTriggerZoom(GamepadInputBus.deadzone(rTrig - lTrig, 0.10f))
+        GamepadInputBus.updateTriggerZoom(trigZoom)
 
-        val hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
-        val hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
         hatXHeld = if (abs(hatX) > 0.5f) (if (hatX > 0f) 1f else -1f) else 0f
         hatYHeld = if (abs(hatY) > 0.5f) (if (hatY > 0f) 1f else -1f) else 0f
         pushDpadVector()

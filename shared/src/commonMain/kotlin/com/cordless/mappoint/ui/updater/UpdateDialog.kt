@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,8 +110,9 @@ fun UpdaterDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .padding(vertical = 20.dp),
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 460.dp)
+                .padding(vertical = 14.dp),
             shape = RoundedCornerShape(16.dp),
             color = MapPointColors.SurfaceDark,
             border = BorderStroke(1.dp, MapPointColors.BorderStrong),
@@ -121,7 +123,7 @@ fun UpdaterDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(horizontal = 18.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -168,12 +170,14 @@ fun UpdaterDialog(
 
                 HorizontalDivider(color = MapPointColors.BorderSubtle)
 
-                // Body
+                // Scrollable Body so buttons never clip off-screen on 4:3 640x480 handhelds!
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (state) {
                         UpdateUiState.Idle, UpdateUiState.Checking -> {

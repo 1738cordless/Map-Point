@@ -191,7 +191,9 @@ fun CheatsScreen(
             .fillMaxSize()
             .background(CanvasBg)
     ) {
-        val isWide = maxWidth >= 620.dp
+        val screenW = maxWidth
+        val isWide = screenW >= 680.dp
+        val isRowWide = screenW >= 600.dp
 
         Column(
             modifier = Modifier
@@ -259,7 +261,7 @@ fun CheatsScreen(
                         CompactSearchInput(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            modifier = Modifier.width(240.dp)
+                            modifier = Modifier.width(if (screenW >= 820.dp) 240.dp else 176.dp)
                         )
                     }
 
@@ -424,7 +426,7 @@ fun CheatsScreen(
                             val isFocused = isControllerActive && index == focusedRowIdx
                             CheatListRow(
                                 cheat = item.cheat,
-                                isWide = isWide,
+                                isWide = isRowWide,
                                 isFocused = isFocused,
                                 showBottomDivider = !item.isLastInSection
                             )

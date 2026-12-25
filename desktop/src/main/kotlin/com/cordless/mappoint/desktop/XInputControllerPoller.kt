@@ -42,6 +42,7 @@ object XInputControllerPoller {
     private const val DPAD_LEFT = 0x0004
     private const val DPAD_RIGHT = 0x0008
     private const val BTN_START = 0x0010
+    private const val BTN_BACK = 0x0020
     private const val BTN_LB = 0x0100
     private const val BTN_RB = 0x0200
     private const val BTN_A = 0x1000
@@ -111,11 +112,12 @@ object XInputControllerPoller {
 
                     val gp = state.Gamepad
                     val buttons = gp.wButtons.toInt() and 0xFFFF
-                    val lx = GamepadInputBus.deadzone(gp.sThumbLX / 32767f, 0.16f)
+                    val dz = GamepadInputBus.stickDeadzone.coerceIn(0.08f, 0.30f)
+                    val lx = GamepadInputBus.deadzone(gp.sThumbLX / 32767f, dz)
                     // XInput Y is +up, Compose screen Y is +down
-                    val ly = GamepadInputBus.deadzone(-gp.sThumbLY / 32767f, 0.16f)
-                    val rx = GamepadInputBus.deadzone(gp.sThumbRX / 32767f, 0.18f)
-                    val ry = GamepadInputBus.deadzone(-gp.sThumbRY / 32767f, 0.18f)
+                    val ly = GamepadInputBus.deadzone(-gp.sThumbLY / 32767f, dz)
+                    val rx = GamepadInputBus.deadzone(gp.sThumbRX / 32767f, (dz + 0.02f).coerceAtMost(0.32f))
+                    val ry = GamepadInputBus.deadzone(-gp.sThumbRY / 32767f, (dz + 0.02f).coerceAtMost(0.32f))
                     val lTrig = (gp.bLeftTrigger.toInt() and 0xFF) / 255f
                     val rTrig = (gp.bRightTrigger.toInt() and 0xFF) / 255f
                     val trigZoom = GamepadInputBus.deadzone(rTrig - lTrig, 0.10f)
@@ -142,6 +144,7 @@ object XInputControllerPoller {
                     if ((pressed and BTN_LB) != 0) GamepadInputBus.emitButton(GamepadButton.LB)
                     if ((pressed and BTN_RB) != 0) GamepadInputBus.emitButton(GamepadButton.RB)
                     if ((pressed and BTN_START) != 0) GamepadInputBus.emitButton(GamepadButton.START)
+                    if ((pressed and BTN_BACK) != 0) GamepadInputBus.emitButton(GamepadButton.SELECT)
 
                     // Single-step D-pad rising edges + gentle held repeat (220ms)
                     if ((pressed and DPAD_UP) != 0) { GamepadInputBus.emitDirectionalDedup(GamepadButton.UP, 160L, now); lastDpadRepeatMs = now }

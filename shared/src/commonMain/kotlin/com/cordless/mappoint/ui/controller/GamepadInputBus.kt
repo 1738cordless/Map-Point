@@ -14,7 +14,7 @@ enum class GamepadButton {
     UP, DOWN, LEFT, RIGHT,
     A, B, X, Y,
     LB, RB,
-    START
+    START, SELECT
 }
 
 /**
@@ -25,6 +25,10 @@ enum class GamepadButton {
 object GamepadInputBus {
     private val _isControllerActive = MutableStateFlow(false)
     val isControllerActive: StateFlow<Boolean> = _isControllerActive.asStateFlow()
+
+    /** Live configurable analog stick deadzone (0.10f..0.28f) — prevents handheld thumbstick drift! */
+    @Volatile
+    var stickDeadzone: Float = 0.16f
 
     private val _leftStick = MutableStateFlow(Offset.Zero)
     val leftStick: StateFlow<Offset> = _leftStick.asStateFlow()
