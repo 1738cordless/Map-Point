@@ -132,7 +132,7 @@ private fun createAppWindowIcon(): BitmapPainter {
 
 fun main() = application {
     val prefs = remember { DesktopPreferencesRepository() }
-    val updater = remember { DesktopAppUpdater(currentVersion = "2.1.0") }
+    val updater = remember { DesktopAppUpdater(currentVersion = "2.1.1") }
     val appSettings by prefs.appSettings.collectAsState(initial = prefs.currentSettings)
     val appIcon = remember { createAppWindowIcon() }
     val initialSize = remember { computeWindowSizeForAspect(appSettings.aspectRatio) }

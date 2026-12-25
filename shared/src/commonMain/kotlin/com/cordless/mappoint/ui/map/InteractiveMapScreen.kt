@@ -2,8 +2,10 @@ package com.cordless.mappoint.ui.map
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
@@ -803,6 +806,7 @@ fun InteractiveMapScreen(
                 }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
+                        if (snappedPin != null) snappedPin = null
                         val vw = size.width.toFloat()
                         val vh = size.height.toFloat()
                         val (nextZoom, zoomedPan) = zoomAroundCenter(zoom * gestureZoom, zoom, panOffset, vw, vh, latestBmp)
@@ -812,6 +816,7 @@ fun InteractiveMapScreen(
                 }
                 .pointerInput(visiblePins, baseMapBitmap, markerScale) {
                     detectTapGestures { tap ->
+                        snappedPin = null
                         val hit = findNearestPin(
                             targetX = tap.x,
                             targetY = tap.y,
@@ -823,7 +828,11 @@ fun InteractiveMapScreen(
                             curPan = panOffset,
                             curZoom = zoom
                         )
-                        inspectedPin = hit
+                        inspectedPin = when {
+                            hit == null -> null
+                            inspectedPin?.pin?.id == hit.pin.id -> null
+                            else -> hit
+                        }
                     }
                 }
         ) {
@@ -1539,12 +1548,14 @@ fun InteractiveMapScreen(
             }
         }
 
-        // Marker Inspector Card (Bottom-Left) with Reference Photos — adapts cleanly to 4:3!
-        val displayPin = inspectedPin ?: (if (isControllerActive && !showLeftFilters && !showRightProgress) snappedPin else null)
+        // Compact 1-line Hover Pill when controller reticle snaps to a pin (NEVER auto-opens photo/desc — tap or press A to unfold!)
+        val hoverPin = if (inspectedPin == null && isControllerActive && !showLeftFilters && !showRightProgress) snappedPin else null
+        var renderedHoverPin by remember { mutableStateOf<ResolvedPin?>(null) }
+        if (hoverPin != null) renderedHoverPin = hoverPin
         AnimatedVisibility(
-            visible = displayPin != null && !showLeftFilters && !showRightProgress,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(120)),
+            visible = hoverPin != null,
+            enter = fadeIn(tween(130)) + slideInVertically(initialOffsetY = { it / 3 }, animationSpec = tween(150, easing = DrawerEase)),
+            exit = fadeOut(tween(100)) + slideOutVertically(targetOffsetY = { it / 3 }, animationSpec = tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -1554,7 +1565,76 @@ fun InteractiveMapScreen(
                     bottom = if (showHints) 54.dp else 14.dp
                 )
         ) {
-            displayPin?.let { rp ->
+            renderedHoverPin?.let { rp ->
+                val pillMaxW = (screenW - (if (isCompactW) 92.dp else 136.dp)).coerceIn(180.dp, 290.dp)
+                Surface(
+                    onClick = { inspectedPin = rp },
+                    modifier = Modifier.widthIn(max = pillMaxW),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xF2111318),
+                    border = BorderStroke(1.dp, Color(0xFF2B303C)),
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpriteOrBlipIcon(
+                            atlasBitmap = atlasBitmap,
+                            spriteX = rp.spriteX,
+                            spriteY = rp.spriteY,
+                            spriteW = rp.spriteW,
+                            spriteH = rp.spriteH,
+                            iconKey = rp.iconKey,
+                            color = rp.color,
+                            sizeDp = 18
+                        )
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = rp.pin.title,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFF3F5F9),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = rp.pin.categoryLabel,
+                                fontSize = 10.sp,
+                                color = Color(0xFF8A91A0),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Unfold details",
+                            tint = Color(0xFF9BA3B4),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Unfoldable Marker Inspector Card (Bottom-Left): unfolds ONLY on explicit icon click / A press, folds cleanly when clicked again!
+        var renderedInspectedPin by remember { mutableStateOf<ResolvedPin?>(null) }
+        if (inspectedPin != null) renderedInspectedPin = inspectedPin
+        AnimatedVisibility(
+            visible = inspectedPin != null && !showLeftFilters && !showRightProgress,
+            enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(200, easing = DrawerEase)) + fadeIn(tween(150)),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(160, easing = DrawerEase)) + fadeOut(tween(110)),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(
+                    start = if (isCompactW) 10.dp else 14.dp,
+                    end = if (isCompactW) 78.dp else 120.dp,
+                    bottom = if (showHints) 54.dp else 14.dp
+                )
+        ) {
+            renderedInspectedPin?.let { rp ->
                 val isFound = rp.pin.id.lowercase() in foundSet
                 val mediaUrls = rp.pin.mediaUrls
                 var photoIndex by remember(rp.pin.id) { mutableIntStateOf(0) }
@@ -1583,8 +1663,12 @@ fun InteractiveMapScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Compact Header
+                        // Clickable Compact Header — tap header or tap the icon again to fold cleanly away
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable { inspectedPin = null },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1616,9 +1700,12 @@ fun InteractiveMapScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = { inspectedPin = null }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFF8A91A0), modifier = Modifier.size(15.dp))
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Fold details",
+                                tint = Color(0xFF8A91A0),
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
 
                         // Compact scrollable body (photo + full description + clean hairline spec table)
@@ -1964,9 +2051,17 @@ fun InteractiveMapScreen(
                 ) {
                     ControllerHintPill("LS", "Pan")
                     ControllerHintPill("RT/LT", "Zoom")
-                    ControllerHintPill("A", if (snappedPin != null) "Found" else "Select", MapPointColors.AmberAccent)
+                    ControllerHintPill(
+                        "A",
+                        when {
+                            inspectedPin != null -> "Found"
+                            snappedPin != null -> "Details"
+                            else -> "Select"
+                        },
+                        MapPointColors.AmberAccent
+                    )
                     ControllerHintPill("X", "Filters", MapPointColors.AmberAccent)
-                    ControllerHintPill("B", "Hub")
+                    ControllerHintPill("B", if (inspectedPin != null) "Hide" else "Hub")
                 }
             }
         }
